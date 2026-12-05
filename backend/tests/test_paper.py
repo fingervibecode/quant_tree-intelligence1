@@ -12,7 +12,7 @@ from app.services import market, paper
 def price(monkeypatch: pytest.MonkeyPatch) -> dict[str, float | str]:
     state: dict[str, float | str] = {"px": 100.0, "quality": "live"}
 
-    async def fake_price(symbol: str, asset_class: str) -> tuple[float, str, str]:
+    async def fake_price(symbol: str, asset_class: str, for_fill: bool = False) -> tuple[float, str, str]:
         if state["quality"] not in ("live", "delayed"):
             raise paper.PaperError(f"refusing to simulate a fill on {state['quality']} data")
         return float(state["px"]), "test", str(state["quality"])
@@ -58,6 +58,31 @@ async def test_refuses_fills_on_non_live_data_and_overspending(price: dict) -> N
     price["quality"] = "live"
     with pytest.raises(paper.PaperError, match="insufficient"):
         await paper.open_spot("BTC", "crypto", "long", 5_000)
+
+
+def _equity_quote(session: str, status: str) -> dict:
+    return {"price": 100.0, "source": "test", "quality": "delayed", "extra": {"market_session": session},
+            "freshness": {"status": status}}
+
+
+async def test_equity_fills_are_refused_while_the_market_is_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    paper.reset(10_000)
+    quote = _equity_quote("closed", "market_closed")
+
+    async def fake_equity_quote(symbol: str) -> dict:
+        return quote
+
+    monkeypatch.setattr(market, "equity_quote", fake_equity_quote)
+    with pytest.raises(paper.PaperError, match="market is closed"):
+        await paper.open_spot("NVDA", "equity", "long", 1_000)
+    assert paper.get_or_create_account()["cash"] == 10_000
+    # Marking an open position at the last close is still allowed (it is not a fill).
+    assert (await paper._price("NVDA", "equity"))[0] == 100.0
+    quote.update(_equity_quote("regular", "fresh"))
+    pos = await paper.open_spot("NVDA", "equity", "long", 1_000)
+    quote.update(_equity_quote("regular", "stale"))
+    with pytest.raises(paper.PaperError, match="stale"):
+        await paper.close_spot(pos["id"])
 
 
 async def test_binary_validation() -> None:

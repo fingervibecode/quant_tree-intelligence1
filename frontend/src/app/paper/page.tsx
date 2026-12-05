@@ -76,7 +76,7 @@ export default function Paper() {
 
       {msg && <div role="status" className={clsx("rounded border p-2 text-xs", msg.ok ? "border-up/40 text-up" : "border-down/40 text-down")}>{msg.text}</div>}
 
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         <Panel title="Simulated spot position" tip="Fills at the current live/delayed quote ± configured slippage, with a percentage fee. Refuses stale data.">
           <div className="grid grid-cols-2 gap-2">
             <Field label="Asset class">

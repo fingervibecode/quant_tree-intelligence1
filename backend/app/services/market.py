@@ -74,11 +74,19 @@ async def crypto_quote(asset: str, max_age: float = 5.0) -> dict[str, Any]:
     raise NoDataError(f"no data for {asset}: {'; '.join(errors)}")
 
 
+def _equity_payload(q: Quote, mono: float) -> dict[str, Any]:
+    d = _quote_payload(q, mono, FRESH_BUDGET["equity"], [])
+    # Equity quotes are evaluated against the market session: a closed market isn't "stale" data.
+    if (q.extra or {}).get("market_session") == "closed" and d["freshness"]["status"] == "stale":
+        d["freshness"]["status"] = "market_closed"
+    return d
+
+
 async def equity_quote(symbol: str, max_age: float = 20.0) -> dict[str, Any]:
     key = f"EQ:{symbol}"
     hit = _quote_cache.get(key)
     if hit and time.monotonic() - hit[1] < max_age:
-        return _quote_payload(hit[0], hit[1], FRESH_BUDGET["equity"], [])
+        return _equity_payload(*hit)
     try:
         q = await stock_quote(symbol)
     except Exception as e:  # noqa: BLE001
@@ -91,11 +99,7 @@ async def equity_quote(symbol: str, max_age: float = 20.0) -> dict[str, Any]:
         raise NoDataError(str(e)) from e
     _quote_cache[key] = (q, time.monotonic())
     health.success("feed:equity", kind="feed", provider=q.source)
-    d = _quote_payload(q, time.monotonic(), FRESH_BUDGET["equity"], [])
-    # Equity quotes are evaluated against the market session: a closed market isn't "stale" data.
-    if (q.extra or {}).get("market_session") == "closed":
-        d["freshness"]["status"] = "market_closed"
-    return d
+    return _equity_payload(q, time.monotonic())
 
 
 async def crypto_book(asset: str, max_age: float = 5.0) -> dict[str, Any]:
@@ -176,10 +180,17 @@ def last_candle_ts(symbol: str, interval: str) -> datetime | None:
     return as_utc(ts)
 
 
-def completed(bars: list[Bar], interval: str) -> list[Bar]:
-    step = INTERVAL_SECONDS[interval]
+def completed(bars: list[Bar], interval: str, period_seconds: float | None = None) -> list[Bar]:
+    """Bars whose period has fully elapsed. `period_seconds` overrides the interval length, e.g. for a daily
+    equity bar, which is final when the regular session ends rather than 24 hours after it opened."""
+    step = period_seconds if period_seconds is not None else INTERVAL_SECONDS[interval]
     now = utcnow()
     return [b for b in bars if b.ts + timedelta(seconds=step) <= now]
+
+
+# A daily equity bar is stamped at the regular-session open (09:30 New York) and is final once the 6.5-hour session
+# has closed; 30 minutes of margin covers late prints. Shorter (half-day) sessions are covered by the same bound.
+EQUITY_DAY_SESSION_SECONDS = 7 * 3600
 
 
 async def sync_crypto_candles(asset: str, interval: str = "5m", target_bars: int = 8640) -> dict[str, Any]:
@@ -204,7 +215,8 @@ async def sync_crypto_candles(asset: str, interval: str = "5m", target_bars: int
 async def sync_equity_candles(symbol: str, interval: str = "1d") -> dict[str, Any]:
     raw, src = await stock_candles(symbol, interval)
     # Only bars whose full period has elapsed are stored (the in-progress session bar is excluded).
-    bars, stats = validate_bars(completed(raw, interval), interval)
+    period = EQUITY_DAY_SESSION_SECONDS if interval == "1d" else None
+    bars, stats = validate_bars(completed(raw, interval, period), interval)
     added = upsert_candles(symbol, interval, bars, src)
     return {"symbol": symbol, "interval": interval, "source": src, "added": added, **stats}
 

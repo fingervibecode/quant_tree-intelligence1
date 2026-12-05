@@ -156,7 +156,7 @@ export function NewsRow({ n, onToggleBookmark, expanded: initial = false }: { n:
                 {n.summary}
               </div>
               {n.analysis && (
-                <div className="grid gap-2 md:grid-cols-3">
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
                   <div>
                     <div className="mb-0.5 font-semibold text-up">Reported by source</div>
                     <ul className="list-disc space-y-0.5 pl-4">{n.analysis.reported.map((x, i) => <li key={i}>{x}</li>)}</ul>
@@ -188,7 +188,7 @@ export function NewsRow({ n, onToggleBookmark, expanded: initial = false }: { n:
   );
 }
 
-export function EventRow({ e }: { e: EconEvent }) {
+export function EventRow({ e, compact = false }: { e: EconEvent; compact?: boolean }) {
   const { settings } = useSettings();
   const past = new Date(e.scheduled_at).getTime() < Date.now();
   return (
@@ -197,24 +197,29 @@ export function EventRow({ e }: { e: EconEvent }) {
       <td className="pr-2"><Pill tone={e.importance === "high" ? "down" : e.importance === "medium" ? "warn" : "muted"}>{e.importance}</Pill></td>
       <td className="pr-2">{e.country}</td>
       <td className="pr-2"><a href={e.source_url} target="_blank" rel="noopener noreferrer" className="hover:text-accent">{e.name}</a></td>
-      <td className="num pr-2 text-muted">{e.previous_value ?? <span title="Not available">n/a</span>}</td>
-      <td className="num pr-2 text-muted" title="Consensus forecasts require a licensed data source">{e.expected_value ?? "n/a"}</td>
-      <td className="num">{e.actual_value ?? <span className="text-muted">{past ? "n/a" : "pending"}</span>}</td>
+      {!compact && (
+        <>
+          <td className="num pr-2 text-muted">{e.previous_value ?? <span title="Not available">n/a</span>}</td>
+          <td className="num pr-2 text-muted" title="Consensus forecasts require a licensed data source">{e.expected_value ?? "n/a"}</td>
+          <td className="num">{e.actual_value ?? <span className="text-muted">{past ? "n/a" : "pending"}</span>}</td>
+        </>
+      )}
     </tr>
   );
 }
 
-export function EventTable({ events }: { events: EconEvent[] }) {
+/** `compact` drops the value columns for narrow side panels (the Calendar page shows them in full). */
+export function EventTable({ events, compact = false }: { events: EconEvent[]; compact?: boolean }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-left">
+      <table className={clsx("w-full text-left", !compact && "min-w-[640px]")}>
         <thead className="text-[10px] uppercase tracking-wider text-muted">
           <tr className="border-b border-line">
             <th className="py-1 font-medium">Time</th><th className="font-medium">Impact</th><th className="font-medium">Ctry</th><th className="font-medium">Event</th>
-            <th className="font-medium">Previous</th><th className="font-medium">Expected</th><th className="font-medium">Actual</th>
+            {!compact && <><th className="font-medium">Previous</th><th className="font-medium">Expected</th><th className="font-medium">Actual</th></>}
           </tr>
         </thead>
-        <tbody>{events.map((e) => <EventRow key={e.id} e={e} />)}</tbody>
+        <tbody>{events.map((e) => <EventRow key={e.id} e={e} compact={compact} />)}</tbody>
       </table>
     </div>
   );

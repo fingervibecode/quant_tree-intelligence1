@@ -34,7 +34,7 @@ export default function SettingsPage() {
       </Panel>
 
       <Panel title="Overview panels">
-        <div className="grid gap-1 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
           {OVERVIEW_PANELS.map((p) => (
             <label key={p.id} className="flex items-center gap-2 text-xs">
               <input type="checkbox" checked={settings.panels[p.id] !== false} onChange={(e) => update({ panels: { ...settings.panels, [p.id]: e.target.checked } })} />

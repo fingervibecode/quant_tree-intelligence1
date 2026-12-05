@@ -62,7 +62,7 @@ export default function System() {
             </div>
           </Panel>
 
-          <div className="grid gap-3 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
             <Panel
               title={`Components (${comps.length})`}
               className="xl:col-span-2"

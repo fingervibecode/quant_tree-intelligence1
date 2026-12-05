@@ -53,7 +53,7 @@ export default function News() {
   const total = news.data?.total ?? 0;
 
   return (
-    <div className="grid gap-3 lg:grid-cols-[280px_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[280px_minmax(0,1fr)]">
       <Panel title="Filters" bodyClass="space-y-2">
         <Field label="Search"><input className={inputCls} value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder="headline or summary" aria-label="Search news" /></Field>
         {sel("category", CATEGORIES, "Category")}

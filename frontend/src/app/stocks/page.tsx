@@ -85,8 +85,11 @@ function StocksInner() {
   const c = useApi<CandleResp>(`/stocks/${encodeURIComponent(sym)}/candles?interval=${interval}&limit=300`, 120000);
   const f = useApi<Fundamentals>(`/stocks/${encodeURIComponent(sym)}/fundamentals`, 0);
   const news = useApi<{ items: NewsItem[] }>(`/stocks/${encodeURIComponent(sym)}/news?limit=25`, 300000);
-  const pred = useApi<StockPred>(`/stocks/${encodeURIComponent(sym)}/prediction?h=${h}`, 600000);
   const vers = useApi<{ family: string; versions: Version[] }>(`/stocks/${encodeURIComponent(sym)}/models?h=${h}`, 0);
+  // Only ask for a prediction once an active model exists (otherwise the API answers 409 "train it first").
+  const hasModel = !!vers.data?.versions.some((v) => v.status === "active");
+  const noModel = !!vers.data && !hasModel;
+  const pred = useApi<StockPred>(hasModel ? `/stocks/${encodeURIComponent(sym)}/prediction?h=${h}` : null, 600000);
   const earn = useApi<{ available: boolean; reason?: string; source?: string; items: { symbol: string; date: string; hour?: string; epsEstimate?: number | null; epsActual?: number | null; quarter?: number; year?: number }[] }>("/stocks/earnings/calendar?days=45", 3600000);
   const [trainMsg, setTrainMsg] = useState<string | null>(null);
   const [training, setTraining] = useState(false);
@@ -168,7 +171,7 @@ function StocksInner() {
         <span className="text-[11px] text-warn">Equity quotes are provider-delayed unless marked LIVE. Never treat them as real-time.</span>
       </div>
 
-      <div className="grid gap-3 xl:grid-cols-[360px_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[360px_minmax(0,1fr)]">
         <Panel title="Watchlist" bodyClass="space-y-2 p-2" right={<Freshness at={wl.updatedAt} stale={wl.stale} budgetS={180} />}>
           <div className="flex flex-wrap gap-1">
             <Segmented value={kind} options={["all", "equity", "etf", "index"] as const} onChange={setKind} label="Instrument type" />
@@ -246,7 +249,7 @@ function StocksInner() {
           </Panel>
 
           {c.data?.signals && (
-            <div className="grid gap-3 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
               <Panel title="Technical signals" tip="Rule-based readings of the indicators; descriptive, not predictive.">
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
                   {Object.entries(c.data.signals).map(([k, v]) => (
@@ -262,14 +265,17 @@ function StocksInner() {
             </div>
           )}
 
-          <div className="grid gap-3 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
             <Panel
               title={`ML outlook · ${h}-day horizon`}
               tip="3-class model of the forward h-day return: negative / neutral / positive, where neutral is a band of ±0.25 × 60d daily vol × √h. Validated with purged walk-forward."
               right={<><Segmented value={h} options={[{ v: "1", l: "1d" }, { v: "5", l: "5d" }, { v: "20", l: "20d" }]} onChange={setH} label="Horizon" /><Button onClick={train} disabled={training}>{training ? "Training…" : "Train"}</Button></>}
             >
               {trainMsg && <div className="mb-2 text-[11px] text-muted" role="status">{trainMsg}</div>}
-              {pred.error && (pred.error as { status?: number }).status === 409 ? <Empty>No model for {sym} at this horizon yet. Press Train (needs ≥ 400 stored daily bars).</Empty> : <ErrorBox error={pred.error} onRetry={pred.reload} />}
+              {(noModel || pred.error?.status === 409) && <Empty>No model for {sym} at this horizon yet. Press Train (needs ≥ 400 stored daily bars).</Empty>}
+              {pred.error && pred.error.status !== 409 && <ErrorBox error={pred.error} onRetry={pred.reload} />}
+              {vers.error && !pred.data && <ErrorBox error={vers.error} onRetry={vers.reload} />}
+              {((!vers.data && !vers.error) || (hasModel && !pred.data && !pred.error)) && <LoadingBlock rows={3} />}
               {pred.data && (
                 <div className="space-y-2">
                   <div className="grid grid-cols-3 gap-2">
@@ -355,7 +361,7 @@ function StocksInner() {
             </Panel>
           </div>
 
-          <div className="grid gap-3 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
             <Panel title={`${sym} news`} right={<Freshness at={news.updatedAt} stale={news.stale} budgetS={900} />}>
               {news.error && <ErrorBox error={news.error} onRetry={news.reload} />}
               {news.data && (news.data.items.length ? news.data.items.map((n) => <NewsRow key={n.id} n={n} />) : <Empty>No stored stories tagged {sym} yet.</Empty>)}

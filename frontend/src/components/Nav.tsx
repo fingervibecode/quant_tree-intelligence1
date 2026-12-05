@@ -62,8 +62,12 @@ export function Nav() {
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden className="shrink-0 text-accent">
             <path fill="currentColor" d="M12 2l3 5h-2v3l4 3h-3v3l4 3h-5v3h-2v-3H6l4-3V13H7l4-3V7H9z" />
           </svg>
-          <span className="truncate text-[13px] font-bold tracking-[0.08em] sm:tracking-[0.18em]">
+          {/* Between xl and 2xl the full nav is shown, so the wordmark is abbreviated to make room for it. */}
+          <span className="truncate text-[13px] font-bold tracking-[0.08em] sm:tracking-[0.18em] xl:hidden 2xl:inline">
             QUANT TREE <span className="text-accent">INTELLIGENCE</span>
+          </span>
+          <span className="hidden text-[13px] font-bold tracking-[0.18em] xl:inline 2xl:hidden" aria-hidden>
+            QT<span className="text-accent">I</span>
           </span>
         </Link>
         <nav aria-label="Main" className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto xl:flex">
@@ -82,7 +86,7 @@ export function Nav() {
           ))}
         </nav>
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-          <span className="hidden rounded border border-sim/50 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-sim sm:inline" title="Research & paper trading only. No real orders are ever placed.">
+          <span className="hidden rounded border border-sim/50 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-sim sm:inline xl:hidden 2xl:inline" title="Research & paper trading only. No real orders are ever placed.">
             Research · Paper only
           </span>
           <BackendStatus h={h} />

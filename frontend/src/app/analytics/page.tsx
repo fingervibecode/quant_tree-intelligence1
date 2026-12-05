@@ -57,7 +57,7 @@ export default function Analytics() {
         <Segmented value={asset} options={ASSETS} onChange={setAsset} label="Asset" />
       </div>
 
-      <div className="grid gap-3 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
         <Panel title={`Market regime · ${asset}`} tip={reg.data?.method}>
           {reg.error && <ErrorBox error={reg.error} onRetry={reg.reload} />}
           {!reg.data && !reg.error && <LoadingBlock />}
@@ -86,7 +86,7 @@ export default function Analytics() {
         </Panel>
         <Panel title="Volatility percentile & trend t-stat" className="xl:col-span-2" tip="Realized-vol percentile vs trailing history (0–1) and OLS trend t-statistic over the regime lookback.">
           {regRows.length > 0 ? (
-            <div className="grid gap-2 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
               <LinesChart data={regRows} x="t" xFmt={tfmt} series={[{ key: "vol_pct", color: "var(--warn)", name: "vol pct" }]} yDomain={[0, 1]} refY={[0.8, 0.2]} height={180} />
               <LinesChart data={regRows} x="t" xFmt={tfmt} series={[{ key: "trend_t", color: "var(--accent)", name: "trend t" }]} refY={[2, -2, 0]} height={180} />
             </div>
@@ -94,7 +94,7 @@ export default function Analytics() {
         </Panel>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         <Panel title="Realized volatility (20 × 1h, annualized)">
           {c.error && <ErrorBox error={c.error} compact />}
           {volRows.length ? <LinesChart data={volRows} x="t" xFmt={tfmt} series={[{ key: "hv20", color: "var(--sim)", name: "HV20" }]} yFmt={(v) => `${(v * 100).toFixed(0)}%`} /> : <LoadingBlock />}
@@ -123,7 +123,7 @@ export default function Analytics() {
         {ev.data && (
           <div className="space-y-3">
             {ev.data.aggregate ? (
-              <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   <Stat label="Events" value={ev.data.events} />
                   <Stat label="Mean CAR z" value={fmtNum(ev.data.aggregate.mean_car_z, 3)} sub={`t = ${fmtNum(ev.data.aggregate.t_stat, 2)}, p = ${fmtNum(ev.data.aggregate.p_value, 3)}`} />

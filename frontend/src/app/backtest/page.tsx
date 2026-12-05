@@ -54,7 +54,7 @@ export default function Backtest() {
         exist for these contracts, so the market price is <b>modeled</b> as the random-walk fair value plus a half-spread, and Kalshi-style fees are charged.
         At most one position per settlement window. This measures whether the model adds information beyond the baseline after costs. It is not achievable profit.
       </p>
-      <div className="grid gap-3 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[300px_minmax(0,1fr)]">
         <Panel title="Parameters" bodyClass="space-y-2">
           <Segmented value={asset} options={["BTC", "ETH", "SOL"] as const} onChange={setAsset} label="Asset" />
           {num("threshold", "Edge threshold (prob.)", 0.005, "Minimum model edge over modeled price after fees")}
@@ -95,7 +95,7 @@ export default function Backtest() {
                     yFmt={(v) => fmtUsd(v, 0)} height={220}
                   />
                 </Panel>
-                <div className="grid gap-3 xl:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
                   <Panel title="By regime">
                     <table className="w-full text-xs">
                       <thead className="text-left text-[10px] uppercase text-muted"><tr><th>Regime</th><th className="text-right">Trades</th><th className="text-right">Win rate</th><th className="text-right">P&L</th></tr></thead>

@@ -125,12 +125,12 @@ export default function Quant() {
                 ))}
               </tbody>
             </table>
-            <p className="mt-1 text-[10px] text-muted">Green = positive EV even after the uncertainty haircut; amber = positive only at the point estimate. Contracts beyond the 60-minute model horizon use the driftless baseline only.</p>
+            <p className="mt-1 text-[10px] text-muted">Rows are ranked by the better of the two conservative scores (highest first), not by strike. Green = positive EV even after the uncertainty haircut; amber = positive only at the point estimate. Contracts beyond the 60-minute model horizon use the driftless baseline only.</p>
           </div>
         ))}
       </Panel>
 
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         <Panel title="Capital turnover calculator" tip="Theoretical calculation with a simulated entry cost">
           <div className="grid grid-cols-2 gap-2">
             {(["p", "price", "tau_hours", "slippage", "uncertainty"] as const).map((k) => (
@@ -186,7 +186,7 @@ export default function Quant() {
                 <div className="text-[10px] uppercase tracking-wider text-muted">Equity paths (percentile fan, simulated)</div>
                 <FanChart data={fan} yFmt={(v) => fmtUsd(v, 0)} />
               </div>
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div><div className="text-[10px] uppercase tracking-wider text-muted">Final return distribution</div><Histogram counts={mcRes.return_hist.counts} edges={mcRes.return_hist.edges} fmt={(v) => `${(v * 100).toFixed(0)}%`} /></div>
                 <div><div className="text-[10px] uppercase tracking-wider text-muted">Max drawdown distribution</div><Histogram counts={mcRes.drawdown_hist.counts} edges={mcRes.drawdown_hist.edges} fmt={(v) => `${(v * 100).toFixed(0)}%`} color="var(--down)" /></div>
               </div>

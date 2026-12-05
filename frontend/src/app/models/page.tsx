@@ -62,12 +62,12 @@ export default function Models() {
         <Segmented value={asset} options={ASSETS} onChange={setAsset} label="Asset" />
       </div>
 
-      <div className="grid gap-3 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
         <Panel title="Current ensemble estimate" className="xl:col-span-2" right={<Freshness at={pred.updatedAt} stale={pred.stale} budgetS={120} />}>
           {pred.error && <ErrorBox error={pred.error} onRetry={pred.reload} />}
           {!pred.data && !pred.error && <LoadingBlock />}
           {pred.data && (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div>
                 {pred.data.data_status === "window_closed" && (
                   <div className="mb-2 rounded border border-warn/40 bg-warn/10 p-2 text-[11px] text-warn">{(pred.data as Prediction & { status_note?: string }).status_note}</div>
@@ -126,7 +126,7 @@ export default function Models() {
         </Panel>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         <Panel title="Historical calibration (out-of-sample)" tip="Mean predicted probability vs observed frequency per bin. Points on the diagonal = well calibrated.">
           {calib.length ? (
             <ResponsiveContainer width="100%" height={220}>
@@ -177,7 +177,7 @@ export default function Models() {
         </Panel>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <Panel title="Performance by market regime" tip="Out-of-sample ensemble vs statistical baseline per regime">
           {metrics?.by_regime ? (
             <table className="w-full text-[12px]">

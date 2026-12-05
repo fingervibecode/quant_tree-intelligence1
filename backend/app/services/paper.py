@@ -71,10 +71,21 @@ def _account(s: Any, name: str) -> PaperAccount:
     return a
 
 
-async def _price(symbol: str, asset_class: str) -> tuple[float, str, str]:
+async def _price(symbol: str, asset_class: str, for_fill: bool = False) -> tuple[float, str, str]:
+    """Current price for marking (default) or for a simulated fill.
+
+    A fill additionally needs a market that is trading: an equity order placed while the market is closed would
+    otherwise "fill" at the last close, which no real order could get.
+    """
     q = await (market.crypto_quote(symbol) if asset_class == "crypto" else market.equity_quote(symbol))
     if q["quality"] not in ("live", "delayed"):
         raise PaperError(f"refusing to simulate a fill on {q['quality']} data for {symbol}")
+    if for_fill:
+        if (q.get("extra") or {}).get("market_session") == "closed" or q["freshness"]["status"] == "market_closed":
+            raise PaperError(f"{symbol}: market is closed - simulated equity fills are only made while it trades "
+                             "(regular or extended hours)")
+        if q["freshness"]["status"] == "stale":
+            raise PaperError(f"refusing to simulate a fill on stale data for {symbol}")
     return float(q["price"]), q["source"], q["quality"]
 
 
@@ -83,7 +94,7 @@ async def open_spot(symbol: str, asset_class: str, side: str, notional: float, n
         raise PaperError("side must be long or short")
     if not 1 <= notional <= 1e8:
         raise PaperError("notional must be between 1 and 1e8")
-    px, src, quality = await _price(symbol, asset_class)
+    px, src, quality = await _price(symbol, asset_class, for_fill=True)
     with session_scope() as s:
         a = _account(s, name)
         slip = a.slippage_bps / 1e4
@@ -139,7 +150,7 @@ async def close_spot(position_id: int, name: str = DEFAULT_ACCOUNT) -> dict[str,
         if p is None or p.status != "open" or p.kind != "spot":
             raise PaperError("no open spot position with that id")
         sym, cls = p.symbol, ("crypto" if p.note.startswith("crypto") else "equity")
-    px, _, _ = await _price(sym, cls)
+    px, _, _ = await _price(sym, cls, for_fill=True)
     with session_scope() as s:
         p = s.get(PaperPosition, position_id)
         a = s.get(PaperAccount, p.account_id)  # type: ignore[union-attr]

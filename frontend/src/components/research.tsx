@@ -29,7 +29,7 @@ export function CorrelationPanels({ focus }: { focus?: string[] }) {
   const pairs = focused.length ? focused : all;
   const sel = pair && c.data?.pairs[pair] ? pair : pairs[0]?.[0];
   return (
-    <div className="grid gap-3 xl:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
       <Panel
         title="Cross-asset correlation (daily returns)"
         tip="Pearson correlation of daily log returns over common trading days (yields: daily changes). Crypto weekend days are dropped to align with equities."

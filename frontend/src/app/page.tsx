@@ -61,7 +61,7 @@ export default function Overview() {
         </Panel>
       )}
 
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         {show("prediction") && (
           <Panel
             title="AI prediction center"
@@ -100,7 +100,7 @@ export default function Overview() {
         )}
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         {show("equities") && (
           <Panel title="Equities & indices" className="lg:col-span-2" right={<><QualityBadge q="delayed" /><Freshness at={eq.updatedAt} stale={eq.stale} budgetS={300} /></>}>
             {eq.error && !eq.data && <ErrorBox error={eq.error} onRetry={eq.reload} />}
@@ -133,7 +133,7 @@ export default function Overview() {
         )}
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         {show("news") && (
           <Panel title="Global news" className="lg:col-span-2" right={<><Freshness at={news.data?.last_retrieval ?? undefined} budgetS={900} label="retrieved" /><Link className="text-[11px] text-accent" href="/news">All news →</Link></>}>
             {news.error && !news.data && <ErrorBox error={news.error} onRetry={news.reload} />}
@@ -145,7 +145,7 @@ export default function Overview() {
           {show("calendar") && (
             <Panel title="Upcoming events" right={<Link className="text-[11px] text-accent" href="/calendar">Calendar →</Link>}>
               {cal.error && !cal.data && <ErrorBox error={cal.error} onRetry={cal.reload} />}
-              {cal.data && (cal.data.events.length ? <EventTable events={cal.data.events.slice(0, 8)} /> : <Empty>No scheduled events in range.</Empty>)}
+              {cal.data && (cal.data.events.length ? <EventTable compact events={cal.data.events.slice(0, 8)} /> : <Empty>No scheduled events in range.</Empty>)}
             </Panel>
           )}
           {show("system") && (

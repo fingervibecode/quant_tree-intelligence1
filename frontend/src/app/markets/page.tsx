@@ -58,7 +58,7 @@ export default function Markets() {
         ))}
       </div>
 
-      <div className="grid gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-4">
         <Panel
           title={`${asset}-USD chart`}
           className="xl:col-span-3"
@@ -123,7 +123,7 @@ export default function Markets() {
       </div>
 
       {c.data?.indicators && (
-        <div className="grid gap-3 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
           <Panel title="RSI (14)">
             <LinesChart data={indRows} x="t" xFmt={tfmt} series={[{ key: "rsi", color: "var(--accent)" }]} refY={[30, 70]} yDomain={[0, 100]} />
           </Panel>
