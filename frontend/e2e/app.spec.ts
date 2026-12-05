@@ -1,0 +1,79 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const ROUTES = [
+  ["/", "Overview"], ["/markets", "Markets"], ["/stocks", "Stock Intelligence"], ["/models", "AI Models"],
+  ["/quant", "Quant Engine"], ["/news", "News Intelligence"], ["/calendar", "Economic Calendar"],
+  ["/paper", "Paper Trading"], ["/backtest", "Backtesting"], ["/analytics", "Analytics"], ["/system", "System"], ["/settings", "Settings"],
+] as const;
+
+function trackPageErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  return errors;
+}
+
+/** Simulate a dead backend so tests are deterministic and never depend on live market data. */
+async function backendOffline(page: Page) {
+  await page.route(/\/api\//, (route) => route.abort("connectionrefused"));
+}
+
+test.describe("every section renders without crashing", () => {
+  for (const [path, label] of ROUTES) {
+    test(`${label} (${path}) with the backend offline`, async ({ page }) => {
+      const errors = trackPageErrors(page);
+      await backendOffline(page);
+      await page.goto(path);
+      await expect(page.getByTestId("backend-status")).toHaveText("API OFFLINE", { timeout: 15_000 });
+      await expect(page.getByRole("alert").filter({ hasText: "Backend offline" }).first()).toBeVisible();
+      // Never presents anything as LIVE when the backend is unreachable.
+      await expect(page.getByTestId("quality-badge").filter({ hasText: /^live$/ })).toHaveCount(0);
+      expect(errors, errors.join("\n")).toEqual([]);
+    });
+  }
+});
+
+test("navigation reaches every section", async ({ page, isMobile }) => {
+  await backendOffline(page);
+  await page.goto("/");
+  for (const [path, label] of ROUTES.slice(1)) {
+    if (isMobile) {
+      await page.getByRole("button", { name: "Open navigation menu" }).click();
+      await page.getByRole("navigation", { name: "Mobile" }).getByRole("link", { name: label, exact: true }).click();
+    } else {
+      await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: label, exact: true }).click();
+    }
+    await expect(page).toHaveURL(new RegExp(`${path}(\\?.*)?$`));
+  }
+});
+
+test("theme toggle switches and persists", async ({ page }) => {
+  await backendOffline(page);
+  await page.goto("/settings");
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: /Switch to light theme/ }).click();
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await page.reload();
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await expect(page.getByRole("status").filter({ hasText: /locally|browser only/ }).first()).toBeVisible();
+});
+
+test("no horizontal overflow on small screens", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "mobile only");
+  await backendOffline(page);
+  for (const [path] of ROUTES) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, `${path} overflows by ${overflow}px`).toBeLessThanOrEqual(1);
+  }
+});
+
+test("simulated balances are labeled on the paper-trading page", async ({ page }) => {
+  await page.route(/\/api\/paper$/, (route) =>
+    route.fulfill({ json: { label: "SIMULATED", accounts: [], positions: [], closed: [], equity_curve: [], pricing_errors: [] } }),
+  );
+  await page.route(/\/api\/(?!paper$)/, (route) => route.abort("connectionrefused"));
+  await page.goto("/paper");
+  await expect(page.getByText(/simulated/i).first()).toBeVisible();
+});

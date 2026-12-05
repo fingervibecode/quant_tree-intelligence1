@@ -1,0 +1,74 @@
+[project]
+name = "quant-tree-intelligence-backend"
+version = "0.1.0"
+description = "QUANT TREE INTELLIGENCE - quantitative market research & paper-trading API (research only, no real orders)"
+requires-python = ">=3.11,<3.13"
+license = { text = "MIT" }
+dependencies = [
+    "fastapi==0.115.*",
+    "uvicorn[standard]==0.32.*",
+    "pydantic==2.10.*",
+    "pydantic-settings==2.6.*",
+    "sqlalchemy==2.0.*",
+    "psycopg[binary]==3.2.*",
+    "httpx==0.28.*",
+    "numpy==2.1.*",
+    "pandas==2.2.*",
+    "scipy==1.14.*",
+    "scikit-learn==1.5.*",
+    "xgboost==2.1.*",
+    "lightgbm==4.5.*",
+    "joblib==1.4.*",
+    "feedparser==6.0.*",
+    "vaderSentiment==3.3.*",
+    "psutil==6.1.*",
+    "python-dateutil==2.9.*",
+    "icalendar==6.1.*",
+    "beautifulsoup4==4.12.*",
+    "anthropic>=0.40",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==8.3.*",
+    "pytest-asyncio==0.24.*",
+    "respx==0.21.*",
+    "ruff==0.8.*",
+    "mypy==1.13.*",
+    "pip-audit",
+    "types-psutil",
+    "types-python-dateutil",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["network: hits real public APIs (deselect with -m 'not network')"]
+addopts = "-m 'not network'"
+
+[tool.ruff]
+line-length = 160
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "BLE"]
+ignore = ["S101", "S311", "B008", "UP017"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "BLE"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+warn_unused_ignores = false
+check_untyped_defs = true
+no_implicit_optional = true
+plugins = ["pydantic.mypy"]

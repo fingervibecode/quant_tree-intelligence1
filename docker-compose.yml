@@ -1,0 +1,52 @@
+# Full stack locally:   docker compose up --build
+# Dashboard: http://localhost:3000   API docs: http://localhost:8000/api/docs
+# Secrets: put them in a local .env file next to this one (git-ignored). See .env.example.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: qti
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: qti
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qti -d qti"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    environment:
+      QTI_ENV: ${QTI_ENV:-development}
+      QTI_DATABASE_URL: postgresql://qti:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/qti
+      QTI_CORS_ORIGINS: ${QTI_CORS_ORIGINS:-http://localhost:3000}
+      QTI_SCHEDULER_ENABLED: "true"
+      QTI_FINNHUB_API_KEY: ${QTI_FINNHUB_API_KEY:-}
+      QTI_SEC_USER_AGENT: ${QTI_SEC_USER_AGENT:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - models:/app/data
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  models:

@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+/* Dark navy institutional terminal theme (default) */
+:root {
+  --bg: #060b16;
+  --bg2: #0a1222;
+  --panel: #0d1628;
+  --panel2: #111d33;
+  --line: #1c2a44;
+  --fg: #dbe6f5;
+  --muted: #8494ae;
+  --accent: #22d3ee;
+  --accent2: #0ea5b7;
+  --up: #22c55e;
+  --down: #f05252;
+  --warn: #f59e0b;
+  --sim: #a78bfa;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #eef2f8;
+  --bg2: #e4eaf3;
+  --panel: #ffffff;
+  --panel2: #f4f7fb;
+  --line: #d3dce9;
+  --fg: #0d1a2d;
+  --muted: #53637c;
+  --accent: #0e7490;
+  --accent2: #155e75;
+  --up: #15803d;
+  --down: #dc2626;
+  --warn: #b45309;
+  --sim: #6d28d9;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg2: var(--bg2);
+  --color-panel: var(--panel);
+  --color-panel2: var(--panel2);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent2: var(--accent2);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-warn: var(--warn);
+  --color-sim: var(--sim);
+  --font-sans: "Inter", "Segoe UI", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 4px;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.live-dot {
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--panel2) 25%, var(--line) 50%, var(--panel2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+}
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot, .skeleton { animation: none; }
+}
