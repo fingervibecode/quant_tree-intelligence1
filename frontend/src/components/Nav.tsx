@@ -57,11 +57,12 @@ export function Nav() {
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-bg/95 backdrop-blur">
       <div className="flex h-11 items-center gap-3 px-3">
-        <Link href="/" className="flex shrink-0 items-center gap-2" aria-label="QUANT TREE INTELLIGENCE home">
-          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden className="text-accent">
+        {/* The logo may shrink (truncate) on narrow screens; the controls on the right never do. */}
+        <Link href="/" className="flex min-w-0 items-center gap-2 xl:shrink-0" aria-label="QUANT TREE INTELLIGENCE home">
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden className="shrink-0 text-accent">
             <path fill="currentColor" d="M12 2l3 5h-2v3l4 3h-3v3l4 3h-5v3h-2v-3H6l4-3V13H7l4-3V7H9z" />
           </svg>
-          <span className="text-[13px] font-bold tracking-[0.18em]">
+          <span className="truncate text-[13px] font-bold tracking-[0.08em] sm:tracking-[0.18em]">
             QUANT TREE <span className="text-accent">INTELLIGENCE</span>
           </span>
         </Link>
@@ -80,7 +81,7 @@ export function Nav() {
             </Link>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
           <span className="hidden rounded border border-sim/50 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-sim sm:inline" title="Research & paper trading only. No real orders are ever placed.">
             Research · Paper only
           </span>

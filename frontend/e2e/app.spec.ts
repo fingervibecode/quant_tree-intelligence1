@@ -36,20 +36,22 @@ test("navigation reaches every section", async ({ page, isMobile }) => {
   await backendOffline(page);
   await page.goto("/");
   for (const [path, label] of ROUTES.slice(1)) {
-    if (isMobile) {
-      const toggle = page.getByRole("button", { name: "Open navigation menu" });
-      const menu = page.getByRole("navigation", { name: "Mobile" });
-      // On slow runners a tap can land before React has hydrated (or before the previous route change has
-      // closed the menu): open it idempotently and retry until it is really open.
-      await expect(async () => {
-        if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-        await expect(menu).toBeVisible({ timeout: 2_000 });
-      }).toPass();
-      await menu.getByRole("link", { name: label, exact: true }).click();
-    } else {
-      await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: label, exact: true }).click();
-    }
-    await expect(page).toHaveURL(new RegExp(`${path}(\\?.*)?$`));
+    await test.step(`go to ${label}`, async () => {
+      if (isMobile) {
+        const toggle = page.getByRole("button", { name: "Open navigation menu" });
+        const menu = page.getByRole("navigation", { name: "Mobile" });
+        // On slow runners a tap can land before React has hydrated (or before the previous route change has
+        // closed the menu): open it idempotently and retry until it is really open.
+        await expect(async () => {
+          if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click({ timeout: 5_000 });
+          await expect(menu).toBeVisible({ timeout: 2_000 });
+        }).toPass({ timeout: 30_000 });
+        await menu.getByRole("link", { name: label, exact: true }).click({ timeout: 10_000 });
+      } else {
+        await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: label, exact: true }).click({ timeout: 10_000 });
+      }
+      await expect(page).toHaveURL(new RegExp(`${path}(\\?.*)?$`));
+    });
   }
 });
 
@@ -68,11 +70,16 @@ test("theme toggle switches and persists", async ({ page }) => {
 test("no horizontal overflow on small screens", async ({ page, isMobile }) => {
   test.skip(!isMobile, "mobile only");
   await backendOffline(page);
+  // Compare with the device width: under mobile emulation window.innerWidth grows with wide content.
+  const deviceWidth = page.viewportSize()!.width;
   for (const [path] of ROUTES) {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    await expect(page.getByTestId("backend-status")).toHaveText("API OFFLINE");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth) - deviceWidth;
     expect(overflow, `${path} overflows by ${overflow}px`).toBeLessThanOrEqual(1);
+    const toggle = await page.getByRole("button", { name: "Open navigation menu" }).boundingBox();
+    expect(toggle && toggle.x + toggle.width, `${path}: menu button off-screen`).toBeLessThanOrEqual(deviceWidth);
   }
 });
 
