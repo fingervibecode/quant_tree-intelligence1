@@ -37,8 +37,15 @@ test("navigation reaches every section", async ({ page, isMobile }) => {
   await page.goto("/");
   for (const [path, label] of ROUTES.slice(1)) {
     if (isMobile) {
-      await page.getByRole("button", { name: "Open navigation menu" }).click();
-      await page.getByRole("navigation", { name: "Mobile" }).getByRole("link", { name: label, exact: true }).click();
+      const toggle = page.getByRole("button", { name: "Open navigation menu" });
+      const menu = page.getByRole("navigation", { name: "Mobile" });
+      // On slow runners a tap can land before React has hydrated (or before the previous route change has
+      // closed the menu): open it idempotently and retry until it is really open.
+      await expect(async () => {
+        if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+        await expect(menu).toBeVisible({ timeout: 2_000 });
+      }).toPass();
+      await menu.getByRole("link", { name: label, exact: true }).click();
     } else {
       await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: label, exact: true }).click();
     }

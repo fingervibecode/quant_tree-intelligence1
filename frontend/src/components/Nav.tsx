@@ -52,7 +52,7 @@ export function Nav() {
   const [open, setOpen] = useState(false);
   const { settings, update } = useSettings();
   const h = useApi<Health>("/health", 15000, 8000);
-  useEffect(() => setOpen(false), [path]);
+  useEffect(() => setOpen(false), [path]); // also covers browser back/forward
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-bg/95 backdrop-blur">
@@ -109,6 +109,7 @@ export function Nav() {
               key={n.href}
               href={n.href}
               aria-current={active(n.href) ? "page" : undefined}
+              onClick={() => setOpen(false)}
               className={clsx("rounded px-3 py-2.5 text-sm", active(n.href) ? "bg-accent/10 text-accent" : "text-fg hover:bg-panel2")}
             >
               {n.label}
