@@ -69,11 +69,21 @@ test("no horizontal overflow on small screens", async ({ page, isMobile }) => {
   }
 });
 
+/** Same shape as the backend's paper.portfolio() response (fixture values, not market data). */
+const PAPER_FIXTURE = {
+  label: "SIMULATED PAPER TRADING - no real money, no real orders",
+  account: { id: 1, name: "default", starting_balance: 100000, cash: 100000, fee_bps: 10, slippage_bps: 5, simulated: true },
+  equity: 100000, cash: 100000, open_value: 0, unrealized_pnl: 0, realized_pnl: 0, total_pnl: 0, return_pct: 0,
+  win_rate: null, closed_trades: 0, open_positions: 0, max_drawdown: 0,
+  positions: [], equity_curve: [], pricing_errors: [],
+};
+
 test("simulated balances are labeled on the paper-trading page", async ({ page }) => {
-  await page.route(/\/api\/paper$/, (route) =>
-    route.fulfill({ json: { label: "SIMULATED", accounts: [], positions: [], closed: [], equity_curve: [], pricing_errors: [] } }),
-  );
-  await page.route(/\/api\/(?!paper$)/, (route) => route.abort("connectionrefused"));
+  const errors = trackPageErrors(page);
+  await page.route(/\/api\/paper(\?.*)?$/, (route) => route.fulfill({ json: PAPER_FIXTURE }));
+  await page.route(/\/api\/(?!paper(\?.*)?$)/, (route) => route.abort("connectionrefused"));
   await page.goto("/paper");
-  await expect(page.getByText(/simulated/i).first()).toBeVisible();
+  await expect(page.getByText("Simulated paper trading")).toBeVisible();
+  await expect(page.getByText("Virtual equity")).toBeVisible();
+  expect(errors, errors.join("\n")).toEqual([]);
 });
