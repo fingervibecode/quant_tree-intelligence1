@@ -49,6 +49,9 @@ npm ci
 npm run dev                         # http://localhost:3000
 ```
 
+After this one-time setup, on Windows `.\start-local.ps1` starts both servers in their own windows and opens the
+dashboard (`-Rebuild` rebuilds it after code changes). The dashboard is http://localhost:3000.
+
 API docs are at http://localhost:8000/api/docs. On the first start the scheduler backfills about 60 days of
 5-minute crypto candles and about 10 years of daily equity bars, then trains the first crypto models. This takes
 roughly 15–60 minutes, depending on your connection. Until then, model pages report "not ready" instead of
