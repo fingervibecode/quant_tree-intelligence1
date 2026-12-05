@@ -5,10 +5,11 @@ description = "QUANT TREE INTELLIGENCE - quantitative market research & paper-tr
 requires-python = ">=3.11,<3.13"
 license = { text = "MIT" }
 dependencies = [
-    "fastapi==0.115.*",
-    "uvicorn[standard]==0.32.*",
-    "pydantic==2.10.*",
-    "pydantic-settings==2.6.*",
+    "fastapi==0.165.*",
+    "starlette>=1.3.1,<2",  # floor: security fixes (pip-audit)
+    "uvicorn[standard]>=0.32,<1",
+    "pydantic>=2.10,<3",
+    "pydantic-settings>=2.6,<3",
     "sqlalchemy==2.0.*",
     "psycopg[binary]==3.2.*",
     "httpx==0.28.*",
@@ -17,7 +18,7 @@ dependencies = [
     "scipy==1.14.*",
     "scikit-learn==1.5.*",
     "xgboost==2.1.*",
-    "lightgbm==4.5.*",
+    "lightgbm==4.6.*",
     "joblib==1.4.*",
     "feedparser==6.0.*",
     "vaderSentiment==3.3.*",
@@ -30,8 +31,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "pytest==8.3.*",
-    "pytest-asyncio==0.24.*",
+    "pytest>=9.0.3,<10",
+    "pytest-asyncio>=1.0,<2",
     "respx==0.21.*",
     "ruff==0.8.*",
     "mypy==1.13.*",
