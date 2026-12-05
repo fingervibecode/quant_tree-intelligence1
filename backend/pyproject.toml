@@ -24,7 +24,7 @@ dependencies = [
     "psutil==6.1.*",
     "python-dateutil==2.9.*",
     "icalendar==6.1.*",
-    "beautifulsoup4==4.12.*",
+    "beautifulsoup4>=4.12,<4.16",
     "anthropic>=0.40",
 ]
 
