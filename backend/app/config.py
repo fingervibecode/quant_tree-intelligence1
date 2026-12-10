@@ -47,6 +47,26 @@ class Settings(BaseSettings):
 
     http_timeout_seconds: float = 12.0
 
+    # Autonomous trading agent. Paper (simulated) mode only. LIVE execution is not implemented: the live broker
+    # adapter is a disabled stub, and this flag alone can never enable it (see app/services/broker.py).
+    trading_mode: str = Field("paper", description="paper only; 'live' is refused by the broker layer")
+    live_trading_enabled: bool = False
+    agent_enabled: bool = True
+    agent_interval_seconds: int = 300
+    agent_starting_balance: float = 100_000.0
+    agent_cash_reserve_pct: float = 0.20  # never invest more than 80%
+    agent_max_position_pct: float = 0.10  # per symbol, of equity
+    agent_max_exposure_pct: float = 0.80
+    agent_max_positions: int = 8
+    agent_risk_per_trade_pct: float = 0.005  # equity at risk to the stop
+    agent_min_score: float = 0.62
+    agent_fee_bps: float = 2.0
+    agent_slippage_bps: float = 5.0
+    agent_max_sector_positions: int = 3
+    agent_daily_loss_limit_pct: float = 0.03
+    scanner_batch_size: int = 40
+    scanner_interval_seconds: int = 900
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

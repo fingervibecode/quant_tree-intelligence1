@@ -225,3 +225,182 @@ class Bookmark(Base):
     __tablename__ = "bookmarks"
     news_id: Mapped[int] = mapped_column(ForeignKey("news_items.id", ondelete="CASCADE"), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ------------------------------------------------------------------ autonomous agent (paper mode)
+class AgentPosition(Base):
+    """A position opened by the trading agent. Only created from a broker-confirmed fill."""
+
+    __tablename__ = "agent_positions"
+    __table_args__ = (Index("ix_agentpos_status", "status"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account: Mapped[str] = mapped_column(String(32), default="agent")
+    mode: Mapped[str] = mapped_column(String(8), default="paper")  # paper | live
+    symbol: Mapped[str] = mapped_column(String(16))
+    name: Mapped[str] = mapped_column(String(128), default="")
+    sector: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    side: Mapped[str] = mapped_column(String(8), default="long")
+    quantity: Mapped[float] = mapped_column(Float)
+    entry_price: Mapped[float] = mapped_column(Float)
+    entry_fee: Mapped[float] = mapped_column(Float, default=0.0)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    stop_loss: Mapped[float] = mapped_column(Float)
+    take_profit: Mapped[float] = mapped_column(Float)
+    initial_stop: Mapped[float] = mapped_column(Float)
+    atr_at_entry: Mapped[float] = mapped_column(Float)
+    highest_price: Mapped[float] = mapped_column(Float)
+    confidence: Mapped[float] = mapped_column(Float)
+    entry_reason: Mapped[str] = mapped_column(Text, default="")
+    sizing: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(16), default="open")  # open | closed
+    exit_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    exit_fee: Mapped[float | None] = mapped_column(Float, nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    exit_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    realized_pnl: Mapped[float | None] = mapped_column(Float, nullable=True)
+    last_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    last_marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TradeOrder(Base):
+    """Order lifecycle: pending -> submitted -> filled | rejected | cancelled. Never 'filled' without a broker
+    confirmation (the simulated paper broker in paper mode)."""
+
+    __tablename__ = "trade_orders"
+    __table_args__ = (UniqueConstraint("client_order_id", name="uq_client_order_id"), Index("ix_order_ts", "created_at"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_order_id: Mapped[str] = mapped_column(String(64))
+    account: Mapped[str] = mapped_column(String(32), default="agent")
+    mode: Mapped[str] = mapped_column(String(8), default="paper")
+    broker: Mapped[str] = mapped_column(String(32), default="paper-sim")
+    symbol: Mapped[str] = mapped_column(String(16))
+    side: Mapped[str] = mapped_column(String(8))  # buy | sell
+    intent: Mapped[str] = mapped_column(String(16))  # open | close | reduce
+    quantity: Mapped[float] = mapped_column(Float)
+    order_type: Mapped[str] = mapped_column(String(16), default="market")
+    reference_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    filled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    fill_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    fee: Mapped[float | None] = mapped_column(Float, nullable=True)
+    reject_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    broker_ref: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    decision_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    position_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    price_source: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class AgentDecision(Base):
+    __tablename__ = "agent_decisions"
+    __table_args__ = (Index("ix_decision_ts", "ts"), Index("ix_decision_symbol", "symbol"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    run_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    symbol: Mapped[str] = mapped_column(String(16))
+    name: Mapped[str] = mapped_column(String(128), default="")
+    action: Mapped[str] = mapped_column(String(12))  # BUY | SELL | REDUCE | HOLD | SKIP
+    price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    stop_loss: Mapped[float | None] = mapped_column(Float, nullable=True)
+    take_profit: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_reward: Mapped[float | None] = mapped_column(Float, nullable=True)
+    quantity: Mapped[float | None] = mapped_column(Float, nullable=True)
+    summary: Mapped[str] = mapped_column(Text, default="")
+    factors: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    sizing: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    blockers: Mapped[list[str]] = mapped_column(JSON, default=list)
+    outcome: Mapped[str] = mapped_column(String(24), default="no_order")  # no_order | order_filled | order_rejected
+    order_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    position_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class AgentRun(Base):
+    __tablename__ = "agent_runs"
+    __table_args__ = (Index("ix_agentrun_ts", "ts"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    mode: Mapped[str] = mapped_column(String(8), default="paper")
+    market_state: Mapped[str] = mapped_column(String(16))
+    analysis_only: Mapped[bool] = mapped_column(Boolean, default=False)
+    evaluated: Mapped[int] = mapped_column(Integer, default=0)
+    actions: Mapped[int] = mapped_column(Integer, default=0)
+    duration_s: Mapped[float] = mapped_column(Float, default=0.0)
+    summary: Mapped[str] = mapped_column(Text, default="")
+    context: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    errors: Mapped[list[str]] = mapped_column(JSON, default=list)
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    __table_args__ = (Index("ix_notif_ts", "ts"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    kind: Mapped[str] = mapped_column(String(32))  # trade | watchlist | agent | system
+    title: Mapped[str] = mapped_column(String(256))
+    body: Mapped[str] = mapped_column(Text, default="")
+    link: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    read: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class WatchlistInfo(Base):
+    """Why a watchlist symbol is there (kept separate from the original watchlist table, which stays unchanged)."""
+
+    __tablename__ = "watchlist_info"
+    symbol: Mapped[str] = mapped_column(String(16), primary_key=True)
+    source: Mapped[str] = mapped_column(String(16), default="manual")  # default | manual | ai_discovery
+    reason: Mapped[str] = mapped_column(Text, default="")
+    analysis: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    added_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    status: Mapped[str] = mapped_column(String(24), default="watching")  # watching | strengthening | weakening | invalidated
+    status_note: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class UniverseSymbol(Base):
+    """Searchable universe of US-listed companies (SEC company_tickers_exchange) enriched over time."""
+
+    __tablename__ = "universe"
+    __table_args__ = (Index("ix_universe_name", "name"),)
+    symbol: Mapped[str] = mapped_column(String(16), primary_key=True)
+    name: Mapped[str] = mapped_column(String(256))
+    exchange: Mapped[str] = mapped_column(String(32))
+    cik: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sic: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sic_description: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    sector: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    shares_outstanding: Mapped[float | None] = mapped_column(Float, nullable=True)
+    shares_as_of: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ScanSnapshot(Base):
+    """Latest computed scan metrics per symbol, from real daily bars."""
+
+    __tablename__ = "scan_snapshots"
+    __table_args__ = (Index("ix_scan_score", "score"),)
+    symbol: Mapped[str] = mapped_column(String(16), primary_key=True)
+    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    scanned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    price: Mapped[float] = mapped_column(Float)
+    currency: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    instrument_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    metrics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    error: Mapped[str | None] = mapped_column(String(256), nullable=True)
+
+
+class Opportunity(Base):
+    __tablename__ = "opportunities"
+    __table_args__ = (Index("ix_opp_status", "status"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    score: Mapped[float] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(16), default="active")  # active | invalidated | expired
+    analysis: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)

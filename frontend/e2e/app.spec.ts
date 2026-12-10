@@ -1,10 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const ROUTES = [
-  ["/", "Overview"], ["/markets", "Markets"], ["/stocks", "Stock Intelligence"], ["/models", "AI Models"],
-  ["/quant", "Quant Engine"], ["/news", "News Intelligence"], ["/calendar", "Economic Calendar"],
-  ["/paper", "Paper Trading"], ["/backtest", "Backtesting"], ["/analytics", "Analytics"], ["/system", "System"], ["/settings", "Settings"],
+const PRIMARY = [
+  ["/", "Dashboard"], ["/agent", "AI Trading Agent"], ["/vix", "VIX Intelligence"], ["/opportunities", "AI Stock Opportunities"],
+  ["/scanner", "Market Scanner"], ["/chart", "Advanced Chart Analysis"], ["/portfolio", "Portfolio"], ["/trades", "Trade History"],
+  ["/news", "Global News"], ["/watchlist", "Watchlist"], ["/assistant", "AI Assistant"], ["/settings", "Settings"],
 ] as const;
+const MORE = [
+  ["/markets", "Markets"], ["/stocks", "Stock Intelligence"], ["/models", "AI Models"], ["/quant", "Quant Engine"],
+  ["/calendar", "Economic Calendar"], ["/paper", "Paper Trading"], ["/backtest", "Backtesting"], ["/analytics", "Analytics"],
+  ["/system", "System"],
+] as const;
+const ROUTES = [...PRIMARY, ...MORE];
+const MORE_PATHS = new Set<string>(MORE.map(([p]) => p));
 
 function trackPageErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -44,6 +51,14 @@ test("navigation reaches every section", async ({ page, isMobile }) => {
         // closed the menu): open it idempotently and retry until it is really open.
         await expect(async () => {
           if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click({ timeout: 5_000 });
+          await expect(menu).toBeVisible({ timeout: 2_000 });
+        }).toPass({ timeout: 30_000 });
+        await menu.getByRole("link", { name: label, exact: true }).click({ timeout: 10_000 });
+      } else if (MORE_PATHS.has(path)) {
+        const more = page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /More/ });
+        const menu = page.getByRole("navigation", { name: "More sections" });
+        await expect(async () => {
+          if ((await more.getAttribute("aria-expanded")) !== "true") await more.click({ timeout: 5_000 });
           await expect(menu).toBeVisible({ timeout: 2_000 });
         }).toPass({ timeout: 30_000 });
         await menu.getByRole("link", { name: label, exact: true }).click({ timeout: 10_000 });

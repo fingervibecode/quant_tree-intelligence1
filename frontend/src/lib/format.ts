@@ -16,6 +16,12 @@ export function fmtPct(v: number | null | undefined, digits = 2, signed = true):
   return `${signed && v > 0 ? "+" : ""}${s}%`;
 }
 
+/** fraction (0.0123) -> "+1.23%" */
+export function fmtFrac(v: number | null | undefined, digits = 2, signed = true): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return "—";
+  return fmtPct(v * 100, digits, signed);
+}
+
 /** probability 0..1 -> "57.3%" */
 export function fmtProb(v: number | null | undefined, digits = 1): string {
   if (v === null || v === undefined || Number.isNaN(v)) return "—";

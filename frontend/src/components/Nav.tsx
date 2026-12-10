@@ -3,25 +3,49 @@
 import clsx from "clsx";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApi } from "@/lib/useApi";
 import { useSettings } from "@/lib/settings";
 
+/** Primary sections (short label in the desktop bar, full name for screen readers and the mobile menu). */
 export const NAV = [
-  { href: "/", label: "Overview" },
+  { href: "/", label: "Dashboard", short: "Dashboard" },
+  { href: "/agent", label: "AI Trading Agent", short: "AI Agent" },
+  { href: "/vix", label: "VIX Intelligence", short: "VIX" },
+  { href: "/opportunities", label: "AI Stock Opportunities", short: "Opportunities" },
+  { href: "/scanner", label: "Market Scanner", short: "Scanner" },
+  { href: "/chart", label: "Advanced Chart Analysis", short: "Charts" },
+  { href: "/portfolio", label: "Portfolio", short: "Portfolio" },
+  { href: "/trades", label: "Trade History", short: "Trades" },
+  { href: "/news", label: "Global News", short: "News" },
+  { href: "/watchlist", label: "Watchlist", short: "Watchlist" },
+  { href: "/assistant", label: "AI Assistant", short: "Assistant" },
+  { href: "/settings", label: "Settings", short: "Settings" },
+];
+/** Existing research tools, grouped under "More". */
+export const MORE = [
   { href: "/markets", label: "Markets" },
   { href: "/stocks", label: "Stock Intelligence" },
   { href: "/models", label: "AI Models" },
   { href: "/quant", label: "Quant Engine" },
-  { href: "/news", label: "News Intelligence" },
   { href: "/calendar", label: "Economic Calendar" },
   { href: "/paper", label: "Paper Trading" },
   { href: "/backtest", label: "Backtesting" },
   { href: "/analytics", label: "Analytics" },
   { href: "/system", label: "System" },
-  { href: "/settings", label: "Settings" },
 ];
 
+function Bell() {
+  const n = useApi<{ unread: number }>("/notifications?limit=1&unread_only=true", 60000, 8000);
+  const unread = n.data?.unread ?? 0;
+  return (
+    <Link href="/agent" aria-label={`Notifications${unread ? ` (${unread} unread)` : ""}`} title="Agent & watchlist notifications"
+      className="relative rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:text-fg">
+      🔔
+      {unread > 0 && <span className="num absolute -right-1.5 -top-1.5 rounded-full bg-accent px-1 text-[9px] font-bold text-bg">{unread > 99 ? "99+" : unread}</span>}
+    </Link>
+  );
+}
 interface Health { status: string; db: boolean; time: string }
 
 function BackendStatus({ h }: { h: ReturnType<typeof useApi<Health>> }) {
@@ -50,10 +74,19 @@ function OfflineBanner({ h }: { h: ReturnType<typeof useApi<Health>> }) {
 export function Nav() {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
   const { settings, update } = useSettings();
   const h = useApi<Health>("/health", 15000, 8000);
-  useEffect(() => setOpen(false), [path]); // also covers browser back/forward
+  useEffect(() => { setOpen(false); setMore(false); }, [path]); // also covers browser back/forward
+  useEffect(() => {
+    if (!more) return;
+    const close = (e: MouseEvent) => { if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMore(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [more]);
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
+  const moreActive = MORE.some((m) => active(m.href));
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-bg/95 backdrop-blur">
       <div className="flex h-11 items-center gap-3 px-3">
@@ -70,25 +103,44 @@ export function Nav() {
             QT<span className="text-accent">I</span>
           </span>
         </Link>
-        <nav aria-label="Main" className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto xl:flex">
+        <nav aria-label="Main" className="hidden min-w-0 flex-1 items-center gap-0.5 xl:flex">
           {NAV.map((n) => (
             <Link
               key={n.href}
               href={n.href}
+              aria-label={n.label}
+              title={n.label}
               aria-current={active(n.href) ? "page" : undefined}
               className={clsx(
                 "whitespace-nowrap rounded px-2 py-1 text-[12px] font-medium",
                 active(n.href) ? "bg-accent/10 text-accent" : "text-muted hover:text-fg",
               )}
             >
-              {n.label}
+              {n.short}
             </Link>
           ))}
+          <div ref={moreRef} className="relative">
+            <button type="button" aria-expanded={more} aria-haspopup="true" onClick={() => setMore((m) => !m)}
+              className={clsx("whitespace-nowrap rounded px-2 py-1 text-[12px] font-medium", moreActive ? "bg-accent/10 text-accent" : "text-muted hover:text-fg")}>
+              More ▾
+            </button>
+            {more && (
+              <nav aria-label="More sections" className="absolute right-0 top-8 z-50 w-48 rounded border border-line bg-panel p-1 shadow-lg">
+                {MORE.map((m) => (
+                  <Link key={m.href} href={m.href} aria-current={active(m.href) ? "page" : undefined} onClick={() => setMore(false)}
+                    className={clsx("block rounded px-2 py-1.5 text-[12px]", active(m.href) ? "bg-accent/10 text-accent" : "text-fg hover:bg-panel2")}>
+                    {m.label}
+                  </Link>
+                ))}
+              </nav>
+            )}
+          </div>
         </nav>
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
           <span className="hidden rounded border border-sim/50 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-sim sm:inline xl:hidden 2xl:inline" title="Research & paper trading only. No real orders are ever placed.">
             Research · Paper only
           </span>
+          <Bell />
           <BackendStatus h={h} />
           <button
             aria-label={`Switch to ${settings.theme === "dark" ? "light" : "dark"} theme`}
@@ -110,6 +162,18 @@ export function Nav() {
       {open && (
         <nav aria-label="Mobile" className="grid grid-cols-2 gap-1 border-t border-line bg-panel p-2 sm:grid-cols-3 xl:hidden">
           {NAV.map((n) => (
+            <Link
+              key={n.href}
+              href={n.href}
+              aria-current={active(n.href) ? "page" : undefined}
+              onClick={() => setOpen(false)}
+              className={clsx("rounded px-3 py-2.5 text-sm", active(n.href) ? "bg-accent/10 text-accent" : "text-fg hover:bg-panel2")}
+            >
+              {n.label}
+            </Link>
+          ))}
+          <div className="col-span-full mt-1 border-t border-line pt-1 text-[10px] uppercase tracking-wider text-muted">More tools</div>
+          {MORE.map((n) => (
             <Link
               key={n.href}
               href={n.href}

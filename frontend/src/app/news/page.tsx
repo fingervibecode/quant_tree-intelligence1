@@ -2,13 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { Button, Empty, ErrorBox, Field, Freshness, inputCls, LoadingBlock, Panel } from "@/components/ui";
+import { NewsIntel } from "@/components/NewsIntel";
 import { NewsRow } from "@/components/widgets";
 import { post } from "@/lib/api";
 import type { NewsItem } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
 const CATEGORIES = ["", "crypto", "bitcoin", "ethereum", "federal_reserve", "interest_rates", "inflation", "us_economy", "european_economy",
-  "asian_markets", "geopolitics", "institutional", "regulation", "etf", "big_tech", "central_banks", "global_markets", "company_news", "sec_filings"];
+  "asian_markets", "geopolitics", "institutional", "regulation", "etf", "big_tech", "central_banks", "global_markets", "company_news", "sec_filings", "employment", "earnings"];
 const STORY = ["", "confirmed_announcement", "report", "analysis", "opinion", "rumor_unverified", "breaking"];
 const REGIONS = ["", "US", "Europe", "Asia", "Global"];
 const PAGE = 40;
@@ -53,6 +54,9 @@ export default function News() {
   const total = news.data?.total ?? 0;
 
   return (
+    <div className="space-y-3">
+    <h1 className="text-sm font-semibold uppercase tracking-[0.2em] text-muted">Global News</h1>
+    <NewsIntel />
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-[280px_minmax(0,1fr)]">
       <Panel title="Filters" bodyClass="space-y-2">
         <Field label="Search"><input className={inputCls} value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder="headline or summary" aria-label="Search news" /></Field>
@@ -92,6 +96,7 @@ export default function News() {
           </>
         ))}
       </Panel>
+    </div>
     </div>
   );
 }

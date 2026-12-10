@@ -21,7 +21,7 @@ from app.ml import crypto_engine, registry
 from app.models import JobLease, Watchlist
 from app.news.service import refresh_news
 from app.reliability import health, utcnow
-from app.services import calendar, market, paper
+from app.services import agent, calendar, market, paper, scanner
 
 log = logging.getLogger("qti.scheduler")
 OWNER = f"{socket.gethostname()}:{os.getpid()}"
@@ -187,7 +187,7 @@ def seed_watchlist() -> None:
 
 def start() -> list[asyncio.Task[None]]:
     cfg = get_settings()
-    specs = [
+    specs: list[tuple[str, Callable[[], Awaitable[Any]], float, float, float]] = [
         ("market", job_market, cfg.market_refresh_seconds, 60, 1),
         ("candles", job_candles, 300, 600, 5),
         ("news", refresh_news, cfg.news_refresh_seconds, 240, 10),
@@ -195,6 +195,9 @@ def start() -> list[asyncio.Task[None]]:
         ("stocks", job_stocks, cfg.stock_refresh_seconds, 120, 20),
         ("stock_history", job_stock_history, 6 * 3600, 600, 30),
         ("train", job_train_bootstrap, 1800, 1800, 90),
+        ("agent", agent.run_cycle, cfg.agent_interval_seconds, 600, 45),
+        ("universe", scanner.refresh_universe_if_due, 12 * 3600, 600, 60),
+        ("scanner", scanner.scan_batch, cfg.scanner_interval_seconds, 900, 120),
     ]
     tasks = []
     for name, fn, every, timeout, delay in specs:

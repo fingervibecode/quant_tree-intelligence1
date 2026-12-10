@@ -9,6 +9,59 @@ import { useSettings } from "@/lib/settings";
 import { useApi } from "@/lib/useApi";
 import type { EconEvent, NewsItem, Prediction, Quote } from "@/lib/types";
 import { useState } from "react";
+import { ActionBadge, MarketStateBadge } from "@/components/trading";
+import { SimTag, Stat } from "@/components/ui";
+import type { AgentStatus, Decision, Portfolio } from "@/lib/agentTypes";
+import { fmtFrac, fmtUsd, signClass } from "@/lib/format";
+
+function AgentSummary() {
+  const st = useApi<AgentStatus>("/agent/status", 30000);
+  const pf = useApi<Portfolio>("/agent/portfolio", 60000, 60000);
+  const dec = useApi<{ items: Decision[] }>("/agent/decisions?limit=6", 30000);
+  const vix = useApi<{ current: number; change_pct: number | null; regime: { name: string } }>("/vix", 300000, 90000);
+  return (
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+      <Panel title={<>AI trading agent <SimTag text="paper" /></>} right={<Link className="text-[11px] text-accent" href="/agent">Agent →</Link>}>
+        {st.error && !st.data && <ErrorBox error={st.error} compact />}
+        {!st.data && !st.error && <LoadingBlock rows={2} />}
+        {st.data && (
+          <div className="space-y-2 text-[12px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <MarketStateBadge state={st.data.market.state} reason={st.data.market.reason} />
+              <span className={st.data.trading_active ? "text-up" : "text-warn"}>{st.data.trading_active ? "trading active" : st.data.paused ? "paused" : "monitoring only"}</span>
+            </div>
+            {dec.data && (dec.data.items.length ? dec.data.items.map((d) => (
+              <div key={d.id} className="flex items-center gap-2 truncate"><ActionBadge action={d.outcome === "order_rejected" ? "REJECTED" : d.action} /><b>{d.symbol}</b><span className="truncate text-muted">{d.summary}</span></div>
+            )) : <Empty>No decisions yet.</Empty>)}
+          </div>
+        )}
+      </Panel>
+      <Panel title="Simulated portfolio" right={<Link className="text-[11px] text-accent" href="/portfolio">Portfolio →</Link>}>
+        {pf.error && !pf.data && <ErrorBox error={pf.error} compact />}
+        {!pf.data && !pf.error && <LoadingBlock rows={2} />}
+        {pf.data && (
+          <div className="grid grid-cols-2 gap-2">
+            <Stat label="Total value" value={fmtUsd(pf.data.equity, 0)} sub={<span className={signClass(pf.data.total_return_pct)}>{fmtFrac(pf.data.total_return_pct)}</span>} />
+            <Stat label="Cash" value={fmtUsd(pf.data.cash, 0)} sub={`exposure ${fmtFrac(pf.data.exposure_pct, 0, false)}`} />
+            <Stat label="Open positions" value={pf.data.open_count} />
+            <Stat label="Unrealized" value={<span className={signClass(pf.data.unrealized_pnl)}>{fmtUsd(pf.data.unrealized_pnl, 0)}</span>} />
+          </div>
+        )}
+      </Panel>
+      <Panel title="VIX" right={<Link className="text-[11px] text-accent" href="/vix">VIX intelligence →</Link>}>
+        {vix.error && !vix.data && <ErrorBox error={vix.error} compact />}
+        {!vix.data && !vix.error && <LoadingBlock rows={2} />}
+        {vix.data && (
+          <div className="grid grid-cols-2 gap-2">
+            <Stat label="VIX" value={vix.data.current.toFixed(2)} sub={<span className={signClass(vix.data.change_pct)}>{fmtFrac(vix.data.change_pct)}</span>} />
+            <Stat label="Regime" value={vix.data.regime.name.replace("_", " ")} />
+            <p className="col-span-2 text-[10px] text-muted">Expected volatility, not a market-direction predictor.</p>
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
 
 interface SystemResp {
   status: string;
@@ -39,7 +92,7 @@ export default function Overview() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-sm font-semibold uppercase tracking-[0.2em] text-muted">Global Overview</h1>
+        <h1 className="text-sm font-semibold uppercase tracking-[0.2em] text-muted">Dashboard</h1>
         <div className="flex items-center gap-3 text-[11px] text-muted">
           <span>Global status: <b className={clsx(sys.data?.status === "ok" ? "text-up" : sys.data ? "text-warn" : "text-muted")}>{sys.data?.status?.toUpperCase() ?? "…"}</b></span>
           {btc?.change_24h_pct !== undefined && <span>BTC 24h <b className="num">{fmtNum(btc.change_24h_pct)}%</b></span>}
@@ -48,6 +101,8 @@ export default function Overview() {
           <Link href="/settings" className="text-accent hover:underline">Configure panels</Link>
         </div>
       </div>
+
+      <AgentSummary />
 
       {show("prices") && (
         <Panel title="Crypto markets" right={<Freshness at={quotes.updatedAt} stale={quotes.stale} budgetS={60} />}>

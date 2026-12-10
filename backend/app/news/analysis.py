@@ -44,6 +44,8 @@ CATEGORY_PATTERNS = {
     "interest_rates": r"\b(interest rate|rate cut|rate hike|yields?|treasur(y|ies)|basis points)\b",
     "inflation": r"\b(inflation|cpi|pce|consumer prices|price index)\b",
     "us_economy": r"\b(jobs report|payrolls|unemployment|gdp|retail sales|u\.s\. economy|consumer spending)\b",
+    "employment": r"\b(jobs report|payrolls|unemployment|jobless claims|labor market|labour market|hiring|layoffs)\b",
+    "earnings": r"\b(earnings|quarterly results|q[1-4] results|eps|guidance)\b",
     "european_economy": r"\b(eurozone|euro area|ecb|lagarde|germany|france|european union|\beu\b)\b",
     "asian_markets": r"\b(nikkei|hang seng|shanghai|china|japan|boj|korea|kospi|asia)\b",
     "geopolitics": r"\b(war|sanction|tariff|missile|election|conflict|geopolit\w*|ceasefire|trade war)\b",

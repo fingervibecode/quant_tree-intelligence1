@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.api.common import clean, guarded
 from app.db import session_scope
 from app.ml import registry, stock_engine
-from app.models import NewsItem, Watchlist
+from app.models import NewsItem, Watchlist, WatchlistInfo
 from app.news.service import item_dict
 from app.providers.fundamentals import fundamentals
 from app.providers.stocks import finnhub, normalize_symbol
@@ -71,6 +71,9 @@ def remove(symbol: str) -> dict[str, Any]:
         w = s.get(Watchlist, sym)
         if w:
             s.delete(w)
+        info = s.get(WatchlistInfo, sym)
+        if info:
+            s.delete(info)
     return {"ok": True}
 
 
