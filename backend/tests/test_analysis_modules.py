@@ -171,8 +171,10 @@ def test_conditional_base_rates_and_overview(monkeypatch: pytest.MonkeyPatch) ->
 def test_explain_glossary_and_aliases() -> None:
     e = assistant.explain("FVG", "professional")
     assert e["topic"] == "fvg" and e["text"] == e["professional"]
-    assert assistant.explain("bullish_engulfing")["title"].startswith("Candlestick")
-    assert assistant.explain("equal_highs")["topic"] == "liquidity"
+    e2 = assistant.explain("bullish_engulfing")
+    assert e2["title"] == "Bullish Engulfing" and e2["how"] and e2["why"] and e2["limits"]
+    assert assistant.explain("inside_bar")["title"].startswith("Candlestick")
+    assert assistant.explain("equal_highs")["topic"] == "equal_highs"
     with pytest.raises(KeyError):
         assistant.explain("nonexistent-thing")
     assert len(assistant.topics()) >= 15

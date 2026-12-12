@@ -353,18 +353,26 @@ def analyze(df: pd.DataFrame, tf: str) -> dict[str, Any]:
     price = float(df["close"].iloc[-1])
     sw = swings(df, k)
     breaks = structure_breaks(df, sw, k, tf)
+    trend = trend_from_swings(sw)
+    from app.services import liquidity as liq_mod
+    from app.services import patterns as pat_mod
+
+    pat = pat_mod.detect_all(df, tf, breaks)
+    liq = liq_mod.build(df, tf, sw, trend["trend"])
+    liq["sweeps"] = [x for x in liquidity(df, sw, atr, tf)["sweeps"]]
     for s in sw:
         s["timeframe"], s["basis"] = tf, "observed"
     res = {
         "timeframe": tf, "bars": len(df), "last_t": _t(df.index[-1]), "price": price, "atr": _r(atr),
-        "structure": {**trend_from_swings(sw), "swings": [{k2: v for k2, v in s.items() if k2 != "i"} for s in sw[-40:]],
+        "structure": {**trend, "swings": [{k2: v for k2, v in s.items() if k2 != "i"} for s in sw[-40:]],
                       "breaks": [{k2: v for k2, v in b.items() if k2 != "i"} for b in breaks[-15:]]},
         "support_resistance": sr_zones(sw, atr, price, tf),
         "trendlines": trendlines(df, sw, tf),
-        "liquidity": liquidity(df, sw, atr, tf),
+        "liquidity": liq,
         "smc": {"fair_value_gaps": fvgs(df, tf), "order_blocks": order_blocks(df, breaks, tf),
                 "premium_discount": premium_discount(sw, price, tf)},
-        "patterns": candle_patterns(df, tf),
+        "patterns": pat["items"],
+        "pattern_analysis": {k2: v for k2, v in pat.items() if k2 != "items"},
         "volume": volume_analysis(df, tf),
         "data_notes": [
             "All objects are computed from OHLCV bars of the selected timeframe.",

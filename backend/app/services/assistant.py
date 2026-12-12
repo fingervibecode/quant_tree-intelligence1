@@ -110,6 +110,15 @@ GLOSSARY: dict[str, dict[str, str]] = {
                                     "standalone predictive value is weak."},
 }
 
+from app.services.glossary_ext import ALIASES as EXT_ALIASES  # noqa: E402
+from app.services.glossary_ext import CORE_DETAILS, EXT  # noqa: E402
+
+# The old candlestick and liquidity entries stay as general topics; specific ones come from glossary_ext.
+GLOSSARY.update(EXT)
+for _k, _v in CORE_DETAILS.items():
+    if _k in GLOSSARY:
+        GLOSSARY[_k] = {**GLOSSARY[_k], **_v}
+
 ASSISTANT_SYSTEM = (
     "You are the assistant inside QTI, a research and PAPER-trading (simulated) dashboard. Answer using only the app "
     "data provided in the context and general financial knowledge. Never invent prices, news, sources or numbers that "
@@ -127,6 +136,8 @@ def explain(topic: str, level: str = "simple") -> dict[str, Any]:
                "equal_highs": "liquidity", "equal_lows": "liquidity", "buy_side_sweep": "liquidity",
                "sell_side_sweep": "liquidity", "rsi14": "rsi", "atr14": "atr", "vix3m": "term_structure",
                "backwardation": "term_structure", "contango": "term_structure", "poc": "volume_profile"}
+    aliases = {k: v for k, v in aliases.items() if k not in GLOSSARY}  # specific entries win over general ones
+    aliases.update(EXT_ALIASES)
     key = aliases.get(key, key)
     g = GLOSSARY.get(key)
     if g is None:
@@ -138,7 +149,8 @@ def explain(topic: str, level: str = "simple") -> dict[str, Any]:
             raise KeyError(topic)
     return {"topic": key, "title": g["title"], "level": level,
             "text": g["professional"] if level == "professional" else g["simple"],
-            "simple": g["simple"], "professional": g["professional"], "source": "glossary"}
+            "simple": g["simple"], "professional": g["professional"], "how": g.get("how"), "why": g.get("why"),
+            "limits": g.get("limits"), "source": "glossary"}
 
 
 def topics() -> list[dict[str, str]]:

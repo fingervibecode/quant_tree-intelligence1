@@ -18,7 +18,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from app import scheduler
-from app.api import agent_api, crypto, models_api, news_api, paper_api, quant_api, stocks_api, system
+from app.api import agent_api, crypto, intel_api, models_api, news_api, paper_api, quant_api, stocks_api, system
 from app.config import get_settings
 from app.db import create_all, init_engine
 from app.providers.http import close_client
@@ -103,7 +103,7 @@ def create_app() -> FastAPI:
         return JSONResponse({"detail": "internal error", "error_id": err_id}, status_code=500)
 
     for r in (system.router, crypto.router, models_api.router, quant_api.router, news_api.router, paper_api.router,
-              stocks_api.router, agent_api.router):
+              stocks_api.router, agent_api.router, intel_api.router):
         app.include_router(r, prefix="/api")
     return app
 

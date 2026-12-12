@@ -21,7 +21,7 @@ from app.ml import crypto_engine, registry
 from app.models import JobLease, Watchlist
 from app.news.service import refresh_news
 from app.reliability import health, utcnow
-from app.services import agent, calendar, market, paper, scanner
+from app.services import agent, calendar, learning, market, paper, scanner, tactics, valuation
 
 log = logging.getLogger("qti.scheduler")
 OWNER = f"{socket.gethostname()}:{os.getpid()}"
@@ -177,6 +177,18 @@ async def job_stock_history() -> dict[str, Any]:
     return out
 
 
+async def job_tactics_research() -> dict[str, Any]:
+    """Re-run the walk-forward research when the last run is older than ~20h (checked hourly)."""
+    return await tactics.run_research()
+
+
+async def job_learning() -> dict[str, Any]:
+    """Review newly closed simulated trades; propose (never apply) rule changes after each new research run."""
+    out = await learning.review_closed()
+    out["proposals"] = (await learning.propose())["proposals"]
+    return out
+
+
 def seed_watchlist() -> None:
     with session_scope() as s:
         if s.scalar(select(Watchlist.symbol).limit(1)) is None:
@@ -198,6 +210,10 @@ def start() -> list[asyncio.Task[None]]:
         ("agent", agent.run_cycle, cfg.agent_interval_seconds, 600, 45),
         ("universe", scanner.refresh_universe_if_due, 12 * 3600, 600, 60),
         ("scanner", scanner.scan_batch, cfg.scanner_interval_seconds, 900, 120),
+        ("valuation", valuation.value_batch, 1800, 900, 300),
+        ("tactics_research", job_tactics_research, 3600, 1800, 400),
+        ("tactics_live", tactics.scan_live, 900, 600, 600),
+        ("learning", job_learning, 3600, 900, 700),
     ]
     tasks = []
     for name, fn, every, timeout, delay in specs:

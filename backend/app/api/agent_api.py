@@ -15,7 +15,19 @@ from app.api.stocks_api import sym_param
 from app.db import session_scope
 from app.models import Notification
 from app.reliability import as_utc
-from app.services import agent, assistant, broker, chart_analysis, market, market_hours, news_intel, scanner, vix
+from app.services import (
+    agent,
+    assistant,
+    broker,
+    chart_analysis,
+    market,
+    market_hours,
+    news_intel,
+    opportunity,
+    scanner,
+    valuation,
+    vix,
+)
 
 router = APIRouter(tags=["agent"])
 
@@ -175,6 +187,26 @@ async def analysis(symbol: str) -> dict[str, Any]:
     """Full 10-point rules-based analysis of one stock (scans it first, so it works for any listed ticker)."""
     sym = sym_param(symbol)
     return clean(await guarded(lambda: scanner.analyze_symbol(sym)))
+
+
+@router.get("/opportunity/{symbol}")
+async def opportunity_assessment(symbol: str, refresh: bool = False) -> dict[str, Any]:
+    """Opportunity score 0-100, class, 'Why buy right now?' and the final assessment (cached 15 min per symbol)."""
+    sym = sym_param(symbol)
+    out = await guarded(lambda: opportunity.assess(sym, refresh=refresh))
+    return clean({k: v for k, v in out.items() if k != "ten_point"})
+
+
+@router.get("/opportunity/{symbol}/history")
+def opportunity_history(symbol: str, limit: int = Query(100, ge=1, le=500)) -> dict[str, Any]:
+    return clean({"symbol": sym_param(symbol), "items": opportunity.history(sym_param(symbol), limit)})
+
+
+@router.get("/valuation/{symbol}")
+async def relative_value(symbol: str) -> dict[str, Any]:
+    """Relative value analysis versus the company's own history and sector peers (SEC data)."""
+    sym = sym_param(symbol)
+    return clean(await guarded(lambda: valuation.relative_value(sym)))
 
 
 @router.get("/watchlist/details")

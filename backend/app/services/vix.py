@@ -117,9 +117,10 @@ async def overview() -> dict[str, Any]:
         _series("^VIX", "1d", "10y", DAILY_TTL), _series("^GSPC", "1d", "10y", DAILY_TTL),
         _series("^VIX3M", "1d", "2y", DAILY_TTL), _series("^VVIX", "1d", "2y", DAILY_TTL),
         _series("^VIX", "5m", "5d", INTRADAY_TTL), market.equity_quote("^VIX"),
+        _series("RSP", "1d", "2y", DAILY_TTL), _series("SPY", "1d", "2y", DAILY_TTL),
         return_exceptions=True,
     )
-    vix_d, spx_d, v3m_d, vvix_d, intra, q = results
+    vix_d, spx_d, v3m_d, vvix_d, intra, q, rsp_d, spy_d = results
     if isinstance(vix_d, BaseException):
         raise market.NoDataError(f"VIX history unavailable: {vix_d}")
     errors = {n: str(r)[:160] for n, r in zip(["spx", "vix3m", "vvix", "intraday", "quote"],
@@ -212,6 +213,11 @@ async def overview() -> dict[str, Any]:
         out["intraday"] = []
     out["unusual"] = unusual_conditions(out)
     out["assessment"] = assessment(out)
+    out["key_levels"] = key_levels(vc)
+    spx_close = None if isinstance(spx_d, BaseException) else spx_d["close"]
+    br = breadth(None if isinstance(rsp_d, BaseException) else rsp_d["close"],
+                 None if isinstance(spy_d, BaseException) else spy_d["close"])
+    out["buy_environment"] = buy_environment(out, spx_close, br, news_sentiment())
     out["generated_at"] = utcnow().isoformat()
     return out
 
@@ -273,6 +279,205 @@ def assessment(o: dict[str, Any]) -> dict[str, Any]:
                             "Scenarios are conditional descriptions, not probabilities.",
                             "Data is delayed; intraday values can differ from the official CBOE print."],
             "method": "rules"}
+
+
+KEY_LEVELS = [(12.0, "Complacency zone: readings below 12 are rare and have tended not to last."),
+              (16.0, "Boundary between low and normal implied volatility."),
+              (20.0, "Close to VIX's long-run median: above it, markets price more than average turbulence."),
+              (25.0, "Elevated stress: daily S&P 500 swings of about 1.6% are being priced."),
+              (30.0, "High stress: typical of corrections and sharp sell-offs."),
+              (40.0, "Crisis-level pricing: rare in the sample and usually short-lived.")]
+
+
+def key_levels(vc: pd.Series) -> list[dict[str, Any]]:
+    """Important levels with how often VIX closed below each in the available sample (facts, not forecasts)."""
+    out = []
+    for lv, why in KEY_LEVELS:
+        out.append({"level": lv, "meaning": why, "pct_days_below": _num(float((vc < lv).mean())),
+                    "last_close_above": next((ix.date().isoformat() for ix, v in vc[::-1].items() if v >= lv), None)})
+    return out
+
+
+def breadth(rsp: pd.Series | None, spy: pd.Series | None) -> dict[str, Any]:
+    """Market breadth from (a) equal-weight vs cap-weight S&P 500 (RSP/SPY) and (b) the scanner's stocks."""
+    from datetime import timedelta
+
+    from sqlalchemy import select
+
+    from app.db import session_scope
+    from app.models import ScanSnapshot
+
+    out: dict[str, Any] = {}
+    if rsp is not None and spy is not None:
+        r = pd.concat({"rsp": rsp, "spy": spy}, axis=1).dropna()
+        if len(r) > 25:
+            ratio = r["rsp"] / r["spy"]
+            ch = float(ratio.iloc[-1] / ratio.iloc[-21] - 1)
+            out["equal_weight_vs_cap_weight_20d"] = _num(ch)
+            out["equal_weight_note"] = ("Equal-weight S&P 500 (RSP) outperforming the cap-weighted index (SPY) means more "
+                                        "stocks are participating; underperformance means gains are concentrated.")
+    since = utcnow() - timedelta(days=4)
+    with session_scope() as s:
+        snaps = s.scalars(select(ScanSnapshot).where(ScanSnapshot.scanned_at >= since,
+                                                     ScanSnapshot.error.is_(None))).all()
+        ms = [x.metrics or {} for x in snaps]
+    a50 = [m["price"] > m["sma50"] for m in ms if m.get("sma50") and m.get("price")]
+    a200 = [m["price"] > m["sma200"] for m in ms if m.get("sma200") and m.get("price")]
+    if a50:
+        out.update(pct_above_sma50=_num(sum(a50) / len(a50)), pct_above_sma200=_num(sum(a200) / len(a200)) if a200 else None,
+                   sample=len(a50),
+                   sample_note=f"Share of the {len(a50)} stocks scanned in the last 4 days (not the whole market)."
+                   + (" The sample is small, so treat it as indicative." if len(a50) < 300 else ""))
+    return out
+
+
+def news_sentiment(hours: int = 72) -> dict[str, Any] | None:
+    from datetime import timedelta
+
+    from sqlalchemy import select
+
+    from app.db import session_scope
+    from app.models import NewsItem
+
+    since = utcnow() - timedelta(hours=hours)
+    with session_scope() as s:
+        rows = s.scalars(select(NewsItem).where(NewsItem.published_at >= since)).all()
+        vals = [((n.sentiment or {}).get("by_asset") or {}).get("global_markets") for n in rows]
+    nums: list[float] = [float(v) for v in vals if isinstance(v, int | float)]
+    if len(nums) < 10:
+        return None
+    return {"average_tone": _num(float(np.mean(nums))), "n": len(nums), "hours": hours,
+            "note": "Lexicon tone of market headlines (VADER + finance terms): a rough mood gauge, not a price signal."}
+
+
+ENV = {
+    "attractive": "Potentially attractive buying environment",
+    "improving": "Gradually improving opportunity",
+    "neutral": "Neutral market environment",
+    "elevated_risk": "Elevated risk",
+    "unfavorable": "Unfavorable buying environment",
+}
+STRATEGY = {
+    "attractive": ("gradual_accumulation", "Gradual accumulation",
+                   "Conditions support building positions, still in steps rather than all at once."),
+    "improving": ("smaller_positions", "Gradual accumulation with smaller initial positions",
+                  "Conditions are getting better but are not fully confirmed: start small and add if the improvement holds."),
+    "neutral": ("wait_for_confirmation", "Waiting for confirmation",
+                "No clear tailwind: be selective and wait for stock-specific confirmation."),
+    "elevated_risk": ("smaller_positions", "Smaller position sizes / waiting for confirmation",
+                      "Risk is elevated: reduce size and require confirmation before adding exposure."),
+    "unfavorable": ("avoid_new_exposure", "Avoiding new exposure",
+                    "Conditions are hostile: protecting capital matters more than new entries until they stabilize."),
+}
+
+
+def buy_environment(o: dict[str, Any], spx: pd.Series | None, br: dict[str, Any],
+                    sent: dict[str, Any] | None) -> dict[str, Any]:
+    """'Is this a good time to buy?' - every signal is listed with its sign and reason; nothing is a lone trigger."""
+    sig: list[dict[str, Any]] = []
+
+    def add(name: str, pts: float, text: str, topic: str = "vix_buy_environment") -> None:
+        sig.append({"signal": name, "points": pts, "effect": "supportive" if pts > 0 else "negative" if pts < 0 else
+                    "neutral", "text": text, "topic": topic})
+
+    reg = o["regime"]["name"]
+    lvl_pts = {"very_low": 0.25, "low": 0.75, "normal": 0.5, "elevated": -0.5, "high": -1.0, "extreme": -1.5}[reg]
+    add("VIX level", lvl_pts, f"VIX {o['current']:.1f} is in the {reg.replace('_', ' ')} regime."
+        + (" Very low VIX means calm, but also complacency: it is not a buy signal on its own." if reg == "very_low" else "")
+        + (" Extreme fear has historically produced some of the best long-run entry points, but also the deepest "
+           "short-term drawdowns." if reg in ("high", "extreme") else ""), "vix")
+    tr = o.get("trend")
+    add("VIX direction", 1.0 if tr == "falling" else -1.0 if tr == "rising" else 0.0,
+        {"falling": "VIX is below its 10- and 20-day averages and falling: fear is receding.",
+         "rising": "VIX is above its 10- and 20-day averages and rising: uncertainty is building.",
+         }.get(tr or "", "VIX direction is mixed relative to its short averages."))
+    ch5, z = o.get("change_5d"), o.get("daily_change_zscore")
+    if z is not None and z >= 2:
+        add("Speed of change", -1.0, f"Today's VIX jump is {z:+.1f} standard deviations: volatility is rising fast.")
+    elif z is not None and z <= -2:
+        add("Speed of change", 0.5, f"Today's VIX drop is {z:+.1f} standard deviations: a sharp relief move.")
+    elif ch5 is not None and ch5 > 0.2:
+        add("Speed of change", -0.75, f"VIX rose {ch5:+.0%} in 5 sessions: a volatility expansion.")
+    elif ch5 is not None and ch5 < -0.15:
+        add("Speed of change", 0.5, f"VIX fell {ch5:+.0%} in 5 sessions: volatility is contracting.")
+    ts = o.get("term_structure") or {}
+    if ts.get("state") == "backwardation":
+        add("Term structure", -1.0, "Backwardation (VIX above VIX3M): acute near-term stress.", "term_structure")
+    elif ts.get("state") == "contango":
+        add("Term structure", 0.25, "Contango (VIX below VIX3M): the normal, calmer state.", "term_structure")
+    spx_info: dict[str, Any] = {}
+    if spx is not None and len(spx) > 210:
+        last, s50, s200 = float(spx.iloc[-1]), float(spx.rolling(50).mean().iloc[-1]), float(spx.rolling(200).mean().iloc[-1])
+        hi52 = float(spx.tail(252).max())
+        dd = last / hi52 - 1
+        worst5 = float((spx.tail(25) / spx.tail(25).shift(5) - 1).min())
+        spx_info = {"last": _num(last), "sma50": _num(s50), "sma200": _num(s200), "drawdown_from_52w_high": _num(dd),
+                    "worst_5d_return_last_month": _num(worst5)}
+        pts = (1.0 if last > s200 else -1.0) + (0.5 if last > s50 else -0.5) + (0.25 if s50 > s200 else -0.25)
+        add("S&P 500 trend", pts, f"S&P 500 {last:,.0f} is {'above' if last > s200 else 'below'} its 200-day average "
+            f"({s200:,.0f}) and {'above' if last > s50 else 'below'} its 50-day average ({s50:,.0f}).", "sma")
+        if dd < -0.1:
+            recovering = tr == "falling" and last > s50
+            add("Recent sell-off", 0.5 if recovering else -0.5,
+                f"The index is {dd:.0%} below its 52-week high"
+                + ("; with VIX falling and price back above the 50-day average, the sell-off looks like it is stabilizing."
+                   if recovering else "; the sell-off has not yet shown signs of stabilizing."))
+        elif worst5 < -0.04:
+            add("Recent sell-off", -0.25, f"The worst 5-day move in the last month was {worst5:.1%}.")
+    ew = br.get("equal_weight_vs_cap_weight_20d")
+    if ew is not None:
+        add("Breadth (RSP/SPY)", 0.5 if ew > 0.01 else -0.5 if ew < -0.01 else 0.0,
+            f"Equal-weight vs cap-weight S&P 500 over 20 days: {ew:+.1%}"
+            + (" - participation is broadening." if ew > 0.01 else " - gains are narrowing to fewer stocks." if ew < -0.01
+               else " - no clear change in participation."), "breadth")
+    p50 = br.get("pct_above_sma50")
+    if p50 is not None and (br.get("sample") or 0) >= 100:
+        add("Breadth (scanned stocks)", 0.5 if p50 > 0.6 else -0.5 if p50 < 0.4 else 0.0,
+            f"{p50:.0%} of {br['sample']} scanned stocks trade above their 50-day average.", "breadth")
+    if sent:
+        t = sent["average_tone"]
+        add("News sentiment", 0.25 if t > 0.1 else -0.25 if t < -0.1 else 0.0,
+            f"Average headline tone over {sent['hours']}h is {t:+.2f} ({sent['n']} headlines; lexicon-based).", "sentiment")
+    total = sum(x["points"] for x in sig)
+    improving = tr == "falling" or o.get("phase") == "contraction" or any(
+        x["signal"] == "Recent sell-off" and x["points"] > 0 for x in sig)
+    if total >= 3:
+        key = "attractive"
+    elif total >= 1:
+        key = "improving" if improving or reg in ("elevated", "high") else "neutral"
+    elif total > -1:
+        key = "neutral"
+    elif total > -3:
+        key = "elevated_risk"
+    else:
+        key = "unfavorable"
+    above200 = spx_info and spx_info["last"] > spx_info["sma200"]
+    above50 = spx_info and spx_info["last"] > spx_info["sma50"]
+    if above200 and above50 and total >= 1:
+        outlook = "bullish"
+    elif spx_info and not above200 and not above50 or total <= -2:
+        outlook = "bearish"
+    else:
+        outlook = "neutral"
+    sk, sname, stext = STRATEGY[key]
+    pos = [x for x in sig if x["points"] > 0]
+    neg = [x for x in sig if x["points"] < 0]
+    why = [f"{len(pos)} supportive and {len(neg)} negative signals (net {total:+.2f})."]
+    if pos:
+        why.append("Supportive: " + "; ".join(x["text"] for x in sorted(pos, key=lambda x: -x["points"])[:3]))
+    if neg:
+        why.append("Negative: " + "; ".join(x["text"] for x in sorted(neg, key=lambda x: x["points"])[:3]))
+    return {
+        "assessment": key, "assessment_text": ENV[key], "score": round(total, 2), "signals": sig, "why": why,
+        "outlook": outlook, "strategy": {"key": sk, "name": sname, "explanation": stext},
+        "spx": spx_info, "breadth": br, "sentiment": sent,
+        "principles": ["A low VIX is not an automatic buy signal and a high VIX is not an automatic sell signal: the "
+                       "assessment weighs VIX together with its direction, speed, the S&P 500 trend, breadth and sentiment.",
+                       "This is a rules-based reading of current conditions, not a forecast of returns."],
+        "method": "Signals add or subtract points (VIX level +0.75..-1.5, direction +/-1, speed, term structure, S&P 500 "
+                  "trend up to +/-1.75, sell-off context, breadth, sentiment). Net >= 3 attractive; 1..3 improving or "
+                  "neutral; -1..1 neutral; -3..-1 elevated risk; <= -3 unfavorable.",
+    }
 
 
 async def portfolio_impact() -> dict[str, Any]:

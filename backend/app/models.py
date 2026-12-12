@@ -404,3 +404,144 @@ class Opportunity(Base):
     score: Mapped[float] = mapped_column(Float)
     status: Mapped[str] = mapped_column(String(16), default="active")  # active | invalidated | expired
     analysis: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class ValuationSnapshot(Base):
+    """Latest point-in-time valuation multiples per company (feeds sector-median comparisons)."""
+
+    __tablename__ = "valuation_snapshots"
+    __table_args__ = (Index("ix_val_sector", "sector"),)
+    symbol: Mapped[str] = mapped_column(String(16), primary_key=True)
+    sector: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    current: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    label: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class AnalysisSnapshot(Base):
+    """Every full opportunity assessment that was computed, kept for comparison over time."""
+
+    __tablename__ = "analysis_snapshots"
+    __table_args__ = (Index("ix_asnap_symbol_time", "symbol", "created_at"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)  # opportunity score 0-100
+    recommendation: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    valuation_label: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+# ---------------------------------------------------------------- strategy research, tactics and learning (new tables)
+class StrategyRun(Base):
+    """One research run over all datasets. Runs are kept so performance can be compared over time."""
+
+    __tablename__ = "strategy_runs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="running")  # running | done | failed
+    engine_version: Mapped[str] = mapped_column(String(16), default="1.0")
+    notes: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class StrategyResult(Base):
+    __tablename__ = "strategy_results"
+    __table_args__ = (Index("ix_stratres_run", "run_id"), Index("ix_stratres_key", "strategy", "asset", "timeframe"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    run_id: Mapped[int] = mapped_column(Integer)
+    strategy: Mapped[str] = mapped_column(String(48))
+    version: Mapped[str] = mapped_column(String(16))
+    asset: Mapped[str] = mapped_column(String(24))
+    asset_class: Mapped[str] = mapped_column(String(16))
+    timeframe: Mapped[str] = mapped_column(String(8))
+    side: Mapped[str] = mapped_column(String(8))
+    n_trades: Mapped[int] = mapped_column(Integer, default=0)
+    reliability: Mapped[str] = mapped_column(String(16), default="insufficient")
+    rank_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    period_start: Mapped[str] = mapped_column(String(40))
+    period_end: Mapped[str] = mapped_column(String(40))
+    data_source: Mapped[str] = mapped_column(String(80), default="")
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class StrategyVersion(Base):
+    """Every rule/parameter set ever used or proposed. Rules are never changed in place: a change is a new version."""
+
+    __tablename__ = "strategy_versions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    strategy: Mapped[str] = mapped_column(String(48))
+    version: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16), default="active")  # active | candidate | rejected | retired
+    params: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    parent: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    evaluation: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class TacticState(Base):
+    """Current state of one strategy setup on one asset/timeframe/side (live tactics finder)."""
+
+    __tablename__ = "tactic_states"
+    __table_args__ = (UniqueConstraint("key", name="uq_tactic_key"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(120))
+    strategy: Mapped[str] = mapped_column(String(48))
+    asset: Mapped[str] = mapped_column(String(24))
+    timeframe: Mapped[str] = mapped_column(String(8))
+    side: Mapped[str] = mapped_column(String(8))
+    status: Mapped[str] = mapped_column(String(24))  # none | forming | waiting | confirmed | invalidated
+    since: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class TacticSignal(Base):
+    """A confirmed setup, tracked forward on new bars with the strategy's tested exits (simulated, no order)."""
+
+    __tablename__ = "tactic_signals"
+    __table_args__ = (UniqueConstraint("key", "signal_t", name="uq_tactic_signal"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(120))
+    strategy: Mapped[str] = mapped_column(String(48))
+    version: Mapped[str] = mapped_column(String(16))
+    asset: Mapped[str] = mapped_column(String(24))
+    asset_class: Mapped[str] = mapped_column(String(16))
+    timeframe: Mapped[str] = mapped_column(String(8))
+    side: Mapped[str] = mapped_column(String(8))
+    signal_t: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    reference_price: Mapped[float] = mapped_column(Float)
+    atr: Mapped[float] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(16), default="open")  # open | win | loss | flat | expired
+    outcome: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    context: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TradeReview(Base):
+    """Post-trade analysis of a closed simulated position. The position itself is never modified."""
+
+    __tablename__ = "trade_reviews"
+    __table_args__ = (UniqueConstraint("position_id", name="uq_review_position"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    position_id: Mapped[int] = mapped_column(Integer)
+    symbol: Mapped[str] = mapped_column(String(16))
+    outcome: Mapped[str] = mapped_column(String(8))  # win | loss | flat
+    tags: Mapped[list[str]] = mapped_column(JSON, default=list)
+    analysis: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    engine_version: Mapped[str] = mapped_column(String(16), default="1.0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class HotPick(Base):
+    """One ranking run of the Top 3 Hot Stocks (kept for history)."""
+
+    __tablename__ = "hot_picks"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)

@@ -40,6 +40,7 @@ SEC_SUBMISSIONS = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
 LISTED = {"NYSE", "Nasdaq", "CBOE"}
 WATCHLIST_LIMIT = 60
 DISCOVERY_SCORE = 0.75
+DISCOVERY_OPP_SCORE = 62.0  # opportunity score (0-100) needed for automatic watchlist discovery
 OPPORTUNITY_SCORE = 0.66
 
 
@@ -434,7 +435,9 @@ async def analyze_symbol(symbol: str, with_fundamentals: bool = True) -> dict[st
     return build_analysis(symbol, res["metrics"], res["score"], news, tone, fund, info)
 
 
-async def refresh_opportunities(max_new: int = 4) -> dict[str, Any]:
+async def refresh_opportunities(max_new: int = 4, max_reassess: int = 3) -> dict[str, Any]:
+    from app.services import opportunity as opp_mod
+
     since = utcnow() - timedelta(days=3)
     with session_scope() as s:
         snaps = s.scalars(select(ScanSnapshot).where(ScanSnapshot.score >= OPPORTUNITY_SCORE, ScanSnapshot.scanned_at >= since,
@@ -448,22 +451,64 @@ async def refresh_opportunities(max_new: int = 4) -> dict[str, Any]:
                 o.status, o.updated_at = "invalidated", utcnow()
             elif utcnow() - as_utc(o.created_at) > timedelta(days=21):  # type: ignore[operator]
                 o.status = "expired"
-    created = 0
+        due = [o.symbol for o in s.scalars(select(Opportunity).where(Opportunity.status == "active")
+                                           .order_by(Opportunity.updated_at)).all()
+               if utcnow() - as_utc(o.updated_at) > timedelta(hours=20)][:max_reassess]  # type: ignore[operator]
+    created = discovered = reassessed = 0
     for sym, sc in top:
         if sym in active or created >= max_new:
             continue
         try:
-            a = await analyze_symbol(sym)
+            full = await opp_mod.assess(sym)
         except Exception as e:  # noqa: BLE001
             health.failure("opportunities", e, kind="analysis", symbol=sym)
             continue
+        a = {**full["ten_point"], "opportunity": opp_mod.compact(full), "first_price": full["price"],
+             "first_class": full["evaluation"]["class"]}
         with session_scope() as s:
             s.add(Opportunity(symbol=sym, score=sc, analysis=a))
         created += 1
-        if sc is not None and sc >= DISCOVERY_SCORE:
-            discover(sym, a)
+        ev = full["evaluation"]
+        if ev["class"] in ("strong", "moderate") and ev["score"] >= DISCOVERY_OPP_SCORE:
+            discovered += int(discover(sym, a))
+    for sym in due:
+        try:
+            reassessed += int(await reassess(sym))
+        except Exception as e:  # noqa: BLE001
+            health.failure("opportunities", e, kind="analysis", symbol=sym)
     upd = update_watchlist_status()
-    return {"created": created, "candidates": len(top), "watchlist_updates": upd}
+    return {"created": created, "discovered": discovered, "reassessed": reassessed, "candidates": len(top),
+            "watchlist_updates": upd}
+
+
+async def reassess(symbol: str) -> bool:
+    """Recompute an active opportunity; notify when its recommendation class changes. Never trades."""
+    from app.services import opportunity as opp_mod
+
+    full = await opp_mod.assess(symbol, refresh=True)
+    new_cls, new_txt = full["evaluation"]["class"], full["evaluation"]["class_text"]
+    changed = False
+    with session_scope() as s:
+        o = s.scalars(select(Opportunity).where(Opportunity.symbol == symbol, Opportunity.status == "active")).first()
+        if o is None:
+            return False
+        old = ((o.analysis or {}).get("opportunity") or {}).get("evaluation", {}).get("class")
+        first_price = (o.analysis or {}).get("price")
+        o.analysis = {**full["ten_point"], "opportunity": opp_mod.compact(full), "first_price": first_price,
+                      "first_class": ((o.analysis or {}).get("first_class") or old)}
+        o.updated_at = utcnow()
+        if old and old != new_cls:
+            changed = True
+            s.add(Notification(kind="opportunity", title=f"{symbol}: recommendation changed to {new_txt}",
+                               body=f"Previously {opp_mod.CLASSES.get(old, old)}. {full['evaluation']['class_reason']} "
+                                    "(No order was placed.)", link=f"/opportunities?symbol={symbol}"))
+        info = s.get(WatchlistInfo, symbol)
+        if info is not None and info.source == "ai_discovery":
+            info.analysis = o.analysis
+            if changed:
+                info.status_note = f"Recommendation now: {new_txt} (score {full['evaluation']['score']:.0f})."
+                info.updated_at = utcnow()
+    return True
 
 
 def discover(symbol: str, analysis: dict[str, Any]) -> bool:
@@ -473,12 +518,16 @@ def discover(symbol: str, analysis: dict[str, Any]) -> bool:
             return False
         if (s.scalar(select(func.count()).select_from(Watchlist)) or 0) >= WATCHLIST_LIMIT:
             return False
-        reason = "; ".join(analysis["points"][0]["items"])
+        opp = analysis.get("opportunity") or {}
+        why = next((q["answer"] for q in opp.get("why_now", []) if q["n"] == 1), None)
+        reason = "; ".join(why or analysis["points"][0]["items"])
+        if opp.get("evaluation"):
+            reason = f"{opp['evaluation']['class_text']} (score {opp['evaluation']['score']:.0f}/100). " + reason
         s.add(Watchlist(symbol=symbol, kind="equity"))
         s.add(WatchlistInfo(symbol=symbol, source="ai_discovery", reason=reason, analysis=analysis,
                             added_price=analysis["price"], last_score=analysis["score"], status="watching"))
         s.add(Notification(kind="watchlist", title=f"{symbol} added to watchlist by AI discovery",
-                           body=f"Score {analysis['score']:.2f}. {reason} (No order was placed.)",
+                           body=f"{reason} (No order was placed.)",
                            link=f"/opportunities?symbol={symbol}"))
     return True
 
@@ -523,7 +572,14 @@ def opportunities(status: str = "active", limit: int = 50) -> list[dict[str, Any
                         "avg_volume_20": m.get("avg_volume_20"), "trend": m.get("trend"), "rsi14": m.get("rsi14"),
                         "vol_20d_ann": m.get("vol_20d_ann"), "support": m.get("support"), "resistance": m.get("resistance"),
                         "market_cap": (u.shares_outstanding * snap.price) if (u and u.shares_outstanding and snap) else None,
-                        "current_score": snap.score if snap else None})
+                        "current_score": snap.score if snap else None,
+                        "opp_score": ((o.analysis or {}).get("opportunity") or {}).get("evaluation", {}).get("score"),
+                        "opp_class": ((o.analysis or {}).get("opportunity") or {}).get("evaluation", {}).get("class"),
+                        "opp_class_text": ((o.analysis or {}).get("opportunity") or {}).get("evaluation", {}).get("class_text"),
+                        "valuation_label": (((o.analysis or {}).get("opportunity") or {}).get("valuation") or {}).get("label_text"),
+                        "first_price": (o.analysis or {}).get("first_price") or (o.analysis or {}).get("price"),
+                        "updated_at": as_utc(o.updated_at).isoformat()})  # type: ignore[union-attr]
+        out.sort(key=lambda r: -(r["opp_score"] if r["opp_score"] is not None else r["score"] * 100))
         return out
 
 

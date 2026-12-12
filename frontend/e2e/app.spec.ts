@@ -1,8 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const PRIMARY = [
-  ["/", "Dashboard"], ["/agent", "AI Trading Agent"], ["/vix", "VIX Intelligence"], ["/opportunities", "AI Stock Opportunities"],
+  ["/", "Dashboard"], ["/agent", "AI Trading Agent"], ["/vix", "VIX Intelligence"], ["/opportunities", "AI Buy Opportunities"],
+  ["/tactics", "Tactics"], ["/hot-stocks", "Top 3 Hot Stocks"], ["/solana", "Solana Intelligence"], ["/gold", "Gold Intelligence"],
   ["/scanner", "Market Scanner"], ["/chart", "Advanced Chart Analysis"], ["/portfolio", "Portfolio"], ["/trades", "Trade History"],
+  ["/learned", "What the AI Has Learned"],
   ["/news", "Global News"], ["/watchlist", "Watchlist"], ["/assistant", "AI Assistant"], ["/settings", "Settings"],
 ] as const;
 const MORE = [

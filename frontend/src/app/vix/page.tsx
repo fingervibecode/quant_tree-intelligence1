@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { useMemo } from "react";
 import { LinesChart } from "@/components/charts";
 import { ExplainButton, KV } from "@/components/trading";
+import { VixRiskMeter } from "@/components/vixRisk";
 import { Empty, ErrorBox, Freshness, LoadingBlock, Panel, Pill, QualityBadge, SimTag, Stat } from "@/components/ui";
 import { fmtFrac, fmtNum, fmtUsd, signClass } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
@@ -28,6 +29,72 @@ interface VixResp {
   intraday: { t: number; vix: number }[];
   unusual: { flag: string; detail: string }[];
   assessment: { facts: string[]; interpretation: string[]; risk_environment: string; scenarios: { name: string; condition: string; implication: string }[]; uncertainty: string[] };
+  key_levels?: { level: number; meaning: string; pct_days_below: number | null; last_close_above: string | null }[];
+  buy_environment?: BuyEnv;
+}
+interface BuyEnv {
+  assessment: string; assessment_text: string; score: number; outlook: string; why: string[]; principles: string[]; method: string;
+  signals: { signal: string; points: number; effect: string; text: string; topic: string }[];
+  strategy: { key: string; name: string; explanation: string };
+  spx: { last: number; sma50: number | null; sma200: number | null; drawdown_from_52w_high: number | null; worst_5d_return_last_month: number | null } | null;
+  breadth: { equal_weight_vs_cap_weight_20d?: number | null; pct_above_sma50?: number | null; pct_above_sma200?: number | null; sample?: number; sample_note?: string; equal_weight_note?: string } | null;
+  sentiment: { average_tone: number; n: number; hours: number; note: string } | null;
+}
+const ENV_TONE: Record<string, string> = { attractive: "border-up/60 bg-up/10 text-up", improving: "border-accent/60 bg-accent/10 text-accent", neutral: "border-line bg-panel2 text-fg", elevated_risk: "border-warn/60 bg-warn/10 text-warn", unfavorable: "border-down/60 bg-down/10 text-down" };
+
+function BuyEnvironment({ b }: { b: BuyEnv }) {
+  return (
+    <div className="space-y-3 text-[12px]" data-testid="buy-environment">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className={clsx("rounded border p-2", ENV_TONE[b.assessment] ?? "border-line")}>
+          <div className="text-[10px] uppercase tracking-wider opacity-80">Assessment <ExplainButton topic="vix_buy_environment" context={b.why.join(" ")} /></div>
+          <div className="text-base font-semibold">{b.assessment_text}</div>
+          <div className="num text-[11px] opacity-80">net score {b.score > 0 ? "+" : ""}{b.score.toFixed(2)}</div>
+        </div>
+        <div className="rounded border border-line p-2">
+          <div className="text-[10px] uppercase tracking-wider text-muted">AI market outlook</div>
+          <div className={clsx("text-base font-semibold", b.outlook === "bullish" ? "text-up" : b.outlook === "bearish" ? "text-down" : "")}>{b.outlook}</div>
+          <div className="text-[10px] text-muted">rules-based reading, not a forecast</div>
+        </div>
+        <div className="rounded border border-line p-2">
+          <div className="text-[10px] uppercase tracking-wider text-muted">Buying strategy</div>
+          <div className="font-semibold">{b.strategy.name}</div>
+          <div className="text-[11px] text-muted">{b.strategy.explanation}</div>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <div className="mb-1 text-[10px] uppercase tracking-wider text-muted">Why — every signal and its weight</div>
+          <table className="w-full text-[11px]">
+            <tbody>
+              {b.signals.map((sg) => (
+                <tr key={sg.signal} className="border-t border-line align-top">
+                  <td className="w-40 py-1 font-semibold">{sg.signal} <ExplainButton topic={sg.topic} context={sg.text} /></td>
+                  <td className={clsx("num w-12 text-right", sg.points > 0 ? "text-up" : sg.points < 0 ? "text-down" : "text-muted")}>{sg.points > 0 ? "+" : ""}{sg.points.toFixed(2)}</td>
+                  <td className="pl-2">{sg.text}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <ul className="mt-1 list-disc pl-4 text-[11px]">{b.why.map((w) => <li key={w}>{w}</li>)}</ul>
+        </div>
+        <div className="space-y-0.5">
+          <div className="mb-1 text-[10px] uppercase tracking-wider text-muted">Context</div>
+          {b.spx && <>
+            <KV k="S&P 500 vs SMA50 / SMA200" v={`${b.spx.sma50 ? fmtFrac(b.spx.last / b.spx.sma50 - 1, 1) : "—"} / ${b.spx.sma200 ? fmtFrac(b.spx.last / b.spx.sma200 - 1, 1) : "—"}`} />
+            <KV k="Drawdown from 52w high" v={fmtFrac(b.spx.drawdown_from_52w_high, 1)} />
+            <KV k="Worst 5-day return (1 mo)" v={fmtFrac(b.spx.worst_5d_return_last_month, 1)} />
+          </>}
+          <KV k={<>RSP vs SPY 20d <ExplainButton topic="breadth" context={b.breadth?.equal_weight_note} /></>} v={fmtFrac(b.breadth?.equal_weight_vs_cap_weight_20d ?? null, 1)} />
+          <KV k="Above SMA50 / SMA200" v={b.breadth?.pct_above_sma50 != null ? `${fmtFrac(b.breadth.pct_above_sma50, 0, false)} / ${fmtFrac(b.breadth.pct_above_sma200 ?? null, 0, false)}` : "—"} />
+          {b.breadth?.sample_note && <p className="text-[10px] text-muted">{b.breadth.sample_note}</p>}
+          <KV k={<>Headline tone <ExplainButton topic="sentiment" context={b.sentiment?.note} /></>} v={b.sentiment ? `${b.sentiment.average_tone.toFixed(2)} (n=${b.sentiment.n}, ${b.sentiment.hours}h)` : "insufficient headlines"} />
+        </div>
+      </div>
+      <ul className="list-disc pl-4 text-[10px] text-muted">{b.principles.map((p) => <li key={p}>{p}</li>)}</ul>
+      <p className="text-[10px] text-muted">{b.method}</p>
+    </div>
+  );
 }
 interface Impact {
   regime: VixResp["regime"]; vix: number; exposure_pct: number; cash_pct: number | null; portfolio_beta_estimate: number | null;
@@ -76,6 +143,14 @@ export default function VixPage() {
             <Stat label="Term structure" value={x.term_structure ? x.term_structure.state : "n/a"} sub={x.term_structure ? `VIX/VIX3M ${x.term_structure.ratio_vix_to_vix3m.toFixed(2)}` : ""} />
           </div>
 
+          <VixRiskMeter />
+
+          {x.buy_environment && (
+            <Panel title="Is this a good time to buy?" id="buy-environment">
+              <BuyEnvironment b={x.buy_environment} />
+            </Panel>
+          )}
+
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
             <Panel title="VIX · 1 year with moving averages" className="lg:col-span-2" right={<span className="text-[10px] text-muted">daily, as of {x.daily_as_of.slice(0, 10)}</span>}>
               <LinesChart data={x.history} x="t" xFmt={d} height={260}
@@ -108,6 +183,28 @@ export default function VixPage() {
               {x.vvix && <KV k="VVIX" v={fmtNum(x.vvix.value)} />}
               {Object.entries(x.moving_averages).map(([k, val]) => <KV key={k} k={`SMA ${k}`} v={fmtNum(val)} />)}
               <KV k="Sample high" v={`${fmtNum(x.all_sample_high.value)} (${x.all_sample_high.date})`} />
+            </Panel>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+            <Panel title="VIX · long-term history with key levels" className="lg:col-span-2" right={<span className="text-[10px] text-muted">historical daily closes</span>}>
+              {x.history_long.length ? <LinesChart data={x.history_long} x="t" xFmt={d} height={220} series={[{ key: "vix", color: "var(--warn)", name: "VIX" }]}
+                refY={(x.key_levels ?? []).map((k) => k.level)} yFmt={(n) => n.toFixed(0)} /> : <Empty>Long-term history unavailable.</Empty>}
+            </Panel>
+            <Panel title="Important historical levels">
+              {(x.key_levels ?? []).length ? (
+                <table className="w-full text-[11px]" data-testid="vix-key-levels">
+                  <thead className="text-left text-[10px] uppercase text-muted"><tr><th>Level</th><th className="text-right" title="Share of days in the sample that closed below this level">Days below</th><th>Last close above</th></tr></thead>
+                  <tbody>{x.key_levels!.map((k) => (
+                    <tr key={k.level} className="border-t border-line align-top" title={k.meaning}>
+                      <td className={clsx("num py-0.5 font-semibold", x.current >= k.level ? "text-warn" : "")}>{k.level}</td>
+                      <td className="num text-right">{fmtFrac(k.pct_days_below, 0, false)}</td>
+                      <td className="num">{k.last_close_above ?? "never in sample"}<div className="text-[10px] text-muted">{k.meaning}</div></td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              ) : <Empty>Key levels unavailable.</Empty>}
+              <p className="mt-1 text-[10px] text-muted">Expansion / contraction phase now: <b>{x.phase}</b>. Percentages are measured from the stored sample, not assumed.</p>
             </Panel>
           </div>
 

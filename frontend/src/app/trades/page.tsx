@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 import { useState } from "react";
+import { TradeCards } from "@/components/tradeReview";
 import { ActionBadge, OrderStatus } from "@/components/trading";
 import { Empty, ErrorBox, Freshness, inputCls, LoadingBlock, Panel, Segmented, SimTag } from "@/components/ui";
 import type { Decision, Order } from "@/lib/agentTypes";
@@ -11,6 +12,7 @@ import { useApi } from "@/lib/useApi";
 const STATUSES = ["all", "filled", "rejected", "pending", "submitted"] as const;
 
 export default function TradesPage() {
+  const [view, setView] = useState<"advanced" | "original">("advanced");
   const [status, setStatus] = useState<(typeof STATUSES)[number]>("all");
   const [sym, setSym] = useState("");
   const q = new URLSearchParams({ limit: "1000" });
@@ -35,6 +37,16 @@ export default function TradesPage() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.2em] text-muted">Trade History <SimTag /></h1>
+        <Segmented value={view} onChange={setView} label="View" options={[{ v: "advanced", l: "Trade cards & reviews" }, { v: "original", l: "Original order table" }]} />
+      </div>
+      {view === "advanced" ? (
+        <>
+          <p className="text-[11px] text-muted">Each simulated position with entry/exit, costs and the AI&apos;s post-trade analysis. Reviews are added after closing and never change the trade record.</p>
+          <TradeCards />
+        </>
+      ) : (
+      <>
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <input aria-label="Filter by ticker" className={clsx(inputCls, "w-28")} placeholder="Ticker" value={sym} onChange={(e) => setSym(e.target.value)} />
           <Segmented value={status} options={STATUSES} onChange={setStatus} label="Order status" />
@@ -81,6 +93,8 @@ export default function TradesPage() {
           </div>
         ) : <Empty>No orders yet. The agent only sends orders during the regular US session, and only when its rules pass.</Empty>)}
       </Panel>
+      </>
+      )}
     </div>
   );
 }

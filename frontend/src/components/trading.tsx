@@ -42,10 +42,11 @@ export function OrderStatus({ status }: { status: string }) {
   );
 }
 
-interface Expl { title: string; simple: string; professional: string }
+interface Expl { title: string; simple: string; professional: string; how?: string | null; why?: string | null; limits?: string | null }
 
-/** "Explain this to me": glossary explanation, simple by default with a professional toggle. */
-export function ExplainButton({ topic, label = "?" }: { topic: string; label?: string }) {
+/** "Explain this to me": what it means, how it was calculated, why it matters, how it affects this stock and its
+ * limitations. Simple by default; the advanced view adds the professional definition and the calculation. */
+export function ExplainButton({ topic, label = "?", context, title: heading }: { topic: string; label?: string; context?: string | null; title?: string }) {
   const [open, setOpen] = useState(false);
   const [pro, setPro] = useState(false);
   const [data, setData] = useState<Expl>();
@@ -63,20 +64,27 @@ export function ExplainButton({ topic, label = "?" }: { topic: string; label?: s
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
   }, [open]);
+  const Sec = ({ h, children }: { h: string; children: React.ReactNode }) => (
+    <span className="mt-1.5 block"><span className="block text-[9px] font-semibold uppercase tracking-wider text-muted">{h}</span><span className="block leading-relaxed">{children}</span></span>
+  );
   return (
     <span ref={box} className="relative inline-block">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={`Explain ${topic}`}
+      <button type="button" onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }} aria-expanded={open} aria-label={`Explain ${topic}`}
         className="rounded-full border border-accent/50 px-1.5 text-[10px] leading-4 text-accent hover:bg-accent/10">
         {label}
       </button>
       {open && (
-        <span role="dialog" className="absolute left-0 top-5 z-50 block w-72 rounded border border-line bg-panel p-2.5 text-left text-[11px] font-normal normal-case tracking-normal text-fg shadow-lg">
+        <span role="dialog" onClick={(e) => e.stopPropagation()} className="absolute left-0 top-5 z-50 block max-h-[70vh] w-80 overflow-y-auto rounded border border-line bg-panel p-2.5 text-left text-[11px] font-normal normal-case tracking-normal text-fg shadow-lg">
           {err && <span className="text-down">{err}</span>}
           {!data && !err && <span className="text-muted">Loading…</span>}
           {data && (
             <>
-              <span className="mb-1 block font-semibold">{data.title}</span>
-              <span className="block leading-relaxed">{pro ? data.professional : data.simple}</span>
+              <span className="mb-1 block font-semibold">{heading ?? data.title}</span>
+              <Sec h="What it means">{pro ? data.professional : data.simple}</Sec>
+              {pro && data.how && <Sec h="How it was calculated">{data.how}</Sec>}
+              {data.why && <Sec h="Why it matters">{data.why}</Sec>}
+              {context && <Sec h="How it affects this stock">{context}</Sec>}
+              {data.limits && <Sec h="Limitations">{data.limits}</Sec>}
               <button type="button" onClick={() => setPro((p) => !p)} className="mt-2 text-[10px] text-accent hover:underline">
                 {pro ? "Simpler explanation" : "Professional detail →"}
               </button>

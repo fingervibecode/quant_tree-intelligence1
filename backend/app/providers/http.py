@@ -28,6 +28,8 @@ MIN_INTERVAL = {  # seconds between requests per provider
     "fred": 0.5,
     "finnhub": 1.1,
     "kalshi": 0.2,
+    "coingecko": 2.5,  # public API, low rate limit
+    "solana_rpc": 1.0,
 }
 
 

@@ -21,6 +21,8 @@ SERIES = {
     "PAYEMS": ("Nonfarm payrolls", "thousands", "monthly"),
     "GDP": ("Nominal GDP", "bn USD SAAR", "quarterly"),
     "VIXCLS": ("CBOE VIX (close)", "index", "daily"),
+    "DFII10": ("10Y TIPS real yield", "%", "daily"),
+    "T10YIE": ("10Y breakeven inflation", "%", "daily"),
     "DFEDTARU": ("Fed funds target range upper bound", "%", "daily"),
 }
 
