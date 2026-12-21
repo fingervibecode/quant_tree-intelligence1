@@ -73,6 +73,9 @@ def fm(monkeypatch: pytest.MonkeyPatch) -> FakeMarket:
         f.add(sym, trend_df(seed=10 + i))
     f.add("DDD", trend_df(drift=-0.002, seed=20))  # downtrend
     monkeypatch.setattr(agent, "candidate_symbols", lambda: ["AAA", "BBB", "CCC", "DDD"])
+    # Order-mechanics tests use the v1 entry rules (still supported): the synthetic random-walk data is not meant to
+    # satisfy the v2 quality gates. v2 gating is tested separately below.
+    monkeypatch.setattr(get_settings(), "agent_engine_version", "v1")
     return f
 
 
@@ -263,3 +266,33 @@ def test_invalid_order_rejected_before_recording() -> None:
         import asyncio
 
         asyncio.run(broker.submit(broker.OrderRequest(client_order_id="z", symbol="A", side="hold", quantity=1, intent="open")))
+
+
+# ------------------------------------------------------------------ decision engine v2 gating
+async def test_v2_gates_block_entries_and_record_why(fm: FakeMarket, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "agent_engine_version", "v2")
+    monkeypatch.setattr(agent, "_earnings_blackout", lambda sym: _no_blackout())
+    res = await agent.run_cycle()
+    with session_scope() as s:
+        decisions = s.scalars(select(AgentDecision)).all()
+        buys = [d for d in decisions if d.action == "BUY"]
+        for d in buys:  # anything bought must have passed every gate
+            assert (d.factors or {}).get("gates", {}).get("passed") is True
+        gated = [d for d in decisions if any(b.startswith("gate:") for b in (d.blockers or []))]
+    assert res["actions"] == len(buys)
+    assert buys or gated  # either all gates passed, or the reasons for waiting are recorded
+
+
+async def test_v2_without_market_data_waits(fm: FakeMarket, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "agent_engine_version", "v2")
+    monkeypatch.setattr(agent, "_earnings_blackout", lambda sym: _no_blackout())
+    del fm.frames["SPY"]
+    res = await agent.run_cycle()
+    assert res["actions"] == 0 and not [o for o in _orders() if o.status == "filled"]
+    with session_scope() as s:
+        decisions = s.scalars(select(AgentDecision)).all()
+        assert any("gate:market_data" in (d.blockers or []) for d in decisions)
+
+
+async def _no_blackout() -> None:
+    return None

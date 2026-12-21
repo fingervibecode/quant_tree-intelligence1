@@ -27,6 +27,19 @@ export const NAV = [
   { href: "/assistant", label: "AI Assistant", short: "Assistant" },
   { href: "/settings", label: "Settings", short: "Settings" },
 ];
+/** Research system (decision engine v2, company research, horizons), grouped under "Research". */
+export const RESEARCH = [
+  { href: "/conviction", label: "High-Conviction Opportunities" },
+  { href: "/day-trading", label: "Day Trading" },
+  { href: "/long-term", label: "Long-Term Investing" },
+  { href: "/research", label: "Company Research" },
+  { href: "/reversals", label: "Historical Lows & Reversals" },
+  { href: "/regime", label: "Market Regime" },
+  { href: "/events", label: "Earnings & Event Calendar" },
+  { href: "/alerts", label: "Opportunity Alerts" },
+  { href: "/performance", label: "Performance & Benchmarks" },
+  { href: "/accuracy", label: "Prediction Accuracy" },
+];
 /** Existing research tools, grouped under "More". */
 export const MORE = [
   { href: "/markets", label: "Markets" },
@@ -80,18 +93,27 @@ export function Nav() {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false);
+  const [res, setRes] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
+  const resRef = useRef<HTMLDivElement>(null);
   const { settings, update } = useSettings();
   const h = useApi<Health>("/health", 15000, 8000);
-  useEffect(() => { setOpen(false); setMore(false); }, [path]); // also covers browser back/forward
+  useEffect(() => { setOpen(false); setMore(false); setRes(false); }, [path]); // also covers browser back/forward
   useEffect(() => {
     if (!more) return;
     const close = (e: MouseEvent) => { if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMore(false); };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [more]);
+  useEffect(() => {
+    if (!res) return;
+    const close = (e: MouseEvent) => { if (resRef.current && !resRef.current.contains(e.target as Node)) setRes(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [res]);
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
   const moreActive = MORE.some((m) => active(m.href));
+  const resActive = RESEARCH.some((m) => active(m.href));
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-bg/95 backdrop-blur">
       <div className="flex h-11 items-center gap-3 px-3">
@@ -108,7 +130,23 @@ export function Nav() {
             QT<span className="text-accent">I</span>
           </span>
         </Link>
-        <nav aria-label="Main" className="hidden min-w-0 flex-1 items-center gap-0.5 xl:flex">
+        <nav aria-label="Main" className="hidden min-w-0 flex-1 items-center gap-0 xl:flex 2xl:gap-0.5">
+          <div ref={resRef} className="relative">
+            <button type="button" aria-expanded={res} aria-haspopup="true" onClick={() => setRes((m) => !m)}
+              className={clsx("mr-1 whitespace-nowrap rounded border px-1.5 py-1 text-[12px] font-semibold", resActive ? "border-accent/60 bg-accent/10 text-accent" : "border-accent/30 text-accent hover:bg-accent/5")}>
+              Research ▾
+            </button>
+            {res && (
+              <nav aria-label="Research sections" className="absolute left-0 top-8 z-50 w-60 rounded border border-line bg-panel p-1 shadow-lg">
+                {RESEARCH.map((m) => (
+                  <Link key={m.href} href={m.href} aria-current={active(m.href) ? "page" : undefined} onClick={() => setRes(false)}
+                    className={clsx("block rounded px-2 py-1.5 text-[12px]", active(m.href) ? "bg-accent/10 text-accent" : "text-fg hover:bg-panel2")}>
+                    {m.label}
+                  </Link>
+                ))}
+              </nav>
+            )}
+          </div>
           {NAV.map((n) => (
             <Link
               key={n.href}
@@ -117,7 +155,7 @@ export function Nav() {
               title={n.label}
               aria-current={active(n.href) ? "page" : undefined}
               className={clsx(
-                "whitespace-nowrap rounded px-2 py-1 text-[12px] font-medium",
+                "whitespace-nowrap rounded px-1 py-1 text-[12px] font-medium 2xl:px-2",
                 active(n.href) ? "bg-accent/10 text-accent" : "text-muted hover:text-fg",
               )}
             >
@@ -126,7 +164,7 @@ export function Nav() {
           ))}
           <div ref={moreRef} className="relative">
             <button type="button" aria-expanded={more} aria-haspopup="true" onClick={() => setMore((m) => !m)}
-              className={clsx("whitespace-nowrap rounded px-2 py-1 text-[12px] font-medium", moreActive ? "bg-accent/10 text-accent" : "text-muted hover:text-fg")}>
+              className={clsx("whitespace-nowrap rounded px-1 py-1 text-[12px] font-medium 2xl:px-2", moreActive ? "bg-accent/10 text-accent" : "text-muted hover:text-fg")}>
               More ▾
             </button>
             {more && (
@@ -167,6 +205,18 @@ export function Nav() {
       {open && (
         <nav aria-label="Mobile" className="grid grid-cols-2 gap-1 border-t border-line bg-panel p-2 sm:grid-cols-3 xl:hidden">
           {NAV.map((n) => (
+            <Link
+              key={n.href}
+              href={n.href}
+              aria-current={active(n.href) ? "page" : undefined}
+              onClick={() => setOpen(false)}
+              className={clsx("rounded px-3 py-2.5 text-sm", active(n.href) ? "bg-accent/10 text-accent" : "text-fg hover:bg-panel2")}
+            >
+              {n.label}
+            </Link>
+          ))}
+          <div className="col-span-full mt-1 border-t border-line pt-1 text-[10px] uppercase tracking-wider text-muted">Research</div>
+          {RESEARCH.map((n) => (
             <Link
               key={n.href}
               href={n.href}

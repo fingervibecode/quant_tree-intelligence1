@@ -7,6 +7,8 @@ import { Empty, ErrorBox, Freshness, LoadingBlock, Panel, QualityBadge, Segmente
 import { fmtNum } from "@/lib/format";
 import { useSettings } from "@/lib/settings";
 import { useApi } from "@/lib/useApi";
+import { RegimeBanner } from "@/components/researchUi";
+import type { AlertsResp, ConvResp, DayResp } from "@/lib/researchTypes";
 import type { EconEvent, NewsItem, Prediction, Quote } from "@/lib/types";
 import { useState } from "react";
 import { ActionBadge, MarketStateBadge } from "@/components/trading";
@@ -72,8 +74,33 @@ interface SystemResp {
 interface Macro { series: Record<string, { label: string; value?: number; date?: string; unit?: string; unavailable?: boolean; previous?: number }> }
 interface Sentiment { scores: Record<string, { score: number | null; n_stories: number }>; n_unique_stories: number; note: string }
 
+function ResearchHub() {
+  const alerts = useApi<AlertsResp>("/research/alerts", 120000, 20000);
+  const sw = useApi<ConvResp>("/research/conviction?horizon=swing", 900000, 120000);
+  const dt = useApi<DayResp>("/research/daytrading", 300000, 90000);
+  const tiles: { href: string; label: string; value: React.ReactNode; sub: string }[] = [
+    { href: "/conviction", label: "High conviction", value: sw.data ? sw.data.high_conviction.length : "…", sub: sw.data?.high_conviction.length ? sw.data.high_conviction.map((x) => x.symbol).join(", ") : "none identified" },
+    { href: "/day-trading", label: "Day-trading setups", value: dt.data ? dt.data.opportunities.filter((o) => o.status === "confirmed").length : "…", sub: dt.data ? `${dt.data.opportunities.filter((o) => o.status === "potential" || o.status === "watch").length} developing · ${dt.data.session.state}` : "" },
+    { href: "/alerts", label: "Active alerts", value: alerts.data ? alerts.data.alerts.length : "…", sub: alerts.data ? `${alerts.data.counts.confirmed ?? 0} confirmed · ${alerts.data.counts.potential ?? 0} potential · ${alerts.data.counts.watchlist ?? 0} watch` : "" },
+  ];
+  return (
+    <Panel title="Research system" right={<Link href="/performance" className="text-[11px] text-accent hover:underline">Why the agent changed (v2) →</Link>}>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {tiles.map((t) => (
+          <Link key={t.href} href={t.href} className="rounded border border-line p-2 hover:border-accent/60">
+            <div className="text-[10px] uppercase tracking-wider text-muted">{t.label}</div>
+            <div className="num text-lg font-semibold">{t.value}</div>
+            <div className="truncate text-[11px] text-muted">{t.sub}</div>
+          </Link>
+        ))}
+      </div>
+      {sw.data && sw.data.high_conviction.length === 0 && <div className="mt-2 text-center text-[11px] font-semibold text-warn">NO HIGH-CONVICTION OPPORTUNITY CURRENTLY IDENTIFIED.</div>}
+    </Panel>
+  );
+}
+
 export default function Overview() {
-  const { settings } = useSettings();
+  const { settings, update } = useSettings();
   const poll = settings.refresh_seconds * 1000;
   const [asset, setAsset] = useState<"BTC" | "ETH" | "SOL">((settings.default_asset as "BTC") ?? "BTC");
   const quotes = useApi<{ quotes: Quote[] }>("/crypto/quotes", poll);
@@ -99,8 +126,12 @@ export default function Overview() {
           {vol && !vol.unavailable && <span title={`FRED VIXCLS, ${vol.date}`}>VIX <b className="num">{fmtNum(vol.value)}</b></span>}
           <span>News (24h): <b className="num">{sent.data?.n_unique_stories ?? "—"}</b> stories</span>
           <Link href="/settings" className="text-accent hover:underline">Configure panels</Link>
+          <Segmented label="Layout" value={settings.layout} onChange={(v) => update({ layout: v })} options={[{ v: "new", l: "New layout" }, { v: "classic", l: "Classic" }]} />
         </div>
       </div>
+
+      {settings.layout !== "classic" && <RegimeBanner />}
+      {settings.layout !== "classic" && <ResearchHub />}
 
       <AgentSummary />
 

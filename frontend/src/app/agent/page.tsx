@@ -151,6 +151,18 @@ export default function AgentPage() {
                 <KV k="Daily loss halt" v={fmtFrac(-s.limits.daily_loss_limit_pct, 1)} />
                 <KV k="Fees + slippage" v={`${s.limits.fee_bps} + ${s.limits.slippage_bps} bps`} />
                 <KV k={<>Min score <ExplainButton topic="score" /></>} v={s.limits.min_score.toFixed(2)} />
+                {s.limits.engine_version && <KV k="Decision engine" v={<Link href="/performance" className="text-accent hover:underline">{s.limits.engine_version}</Link>} />}
+                {s.limits.exit_rules && (
+                  <KV k="Exit rules" v={<span className="text-[11px]">trail after +{s.limits.exit_rules.trail_trigger_atr} ATR · {s.limits.exit_rules.trend_exit ? "trend exit on" : "no single-close trend exit"}{s.limits.exit_rules.time_stop ? ` · time stop ${s.limits.exit_rules.time_stop} sessions` : ""}</span>} />
+                )}
+                {s.limits.earnings_blackout_days != null && <KV k="No entries before earnings" v={`${s.limits.earnings_blackout_days} days`} />}
+                {(s.limits.quality_gates?.length ?? 0) > 0 && (
+                  <div className="mt-2">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">Quality gates — all must pass before any simulated entry</div>
+                    <ul className="mt-0.5 space-y-0.5 text-[11px]">{s.limits.quality_gates!.map((g) => <li key={g.key} title={g.why}>• {g.label}</li>)}</ul>
+                    <p className="text-[10px] text-muted">If they do not all pass, the agent WAITS. Adopted after the loss investigation and a hold-out test.</p>
+                  </div>
+                )}
               </>
             ) : pf.error ? <ErrorBox error={pf.error} onRetry={pf.reload} /> : <LoadingBlock />}
           </Panel>

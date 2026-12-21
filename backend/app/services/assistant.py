@@ -119,6 +119,15 @@ for _k, _v in CORE_DETAILS.items():
     if _k in GLOSSARY:
         GLOSSARY[_k] = {**GLOSSARY[_k], **_v}
 
+from app.services.glossary_edu import ALIASES as EDU_ALIASES  # noqa: E402
+from app.services.glossary_edu import EDU, EXTRA_FIELDS  # noqa: E402
+
+for _k, _v in EDU.items():
+    GLOSSARY.setdefault(_k, _v)  # existing entries keep their wording
+for _k, _v in EXTRA_FIELDS.items():
+    if _k in GLOSSARY:
+        GLOSSARY[_k] = {**_v, **GLOSSARY[_k]}
+
 ASSISTANT_SYSTEM = (
     "You are the assistant inside QTI, a research and PAPER-trading (simulated) dashboard. Answer using only the app "
     "data provided in the context and general financial knowledge. Never invent prices, news, sources or numbers that "
@@ -138,6 +147,7 @@ def explain(topic: str, level: str = "simple") -> dict[str, Any]:
                "backwardation": "term_structure", "contango": "term_structure", "poc": "volume_profile"}
     aliases = {k: v for k, v in aliases.items() if k not in GLOSSARY}  # specific entries win over general ones
     aliases.update(EXT_ALIASES)
+    aliases.update({k: v for k, v in EDU_ALIASES.items() if k not in GLOSSARY})
     key = aliases.get(key, key)
     g = GLOSSARY.get(key)
     if g is None:
@@ -150,7 +160,8 @@ def explain(topic: str, level: str = "simple") -> dict[str, Any]:
     return {"topic": key, "title": g["title"], "level": level,
             "text": g["professional"] if level == "professional" else g["simple"],
             "simple": g["simple"], "professional": g["professional"], "how": g.get("how"), "why": g.get("why"),
-            "limits": g.get("limits"), "source": "glossary"}
+            "limits": g.get("limits"), "example": g.get("example"), "detailed": g.get("detailed"),
+            "source": "glossary"}
 
 
 def topics() -> list[dict[str, str]]:

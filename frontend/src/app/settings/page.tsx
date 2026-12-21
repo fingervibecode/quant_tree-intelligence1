@@ -18,6 +18,9 @@ export default function SettingsPage() {
         <Field label="Theme">
           <Segmented value={settings.theme} options={["dark", "light"] as const} onChange={(theme) => update({ theme })} label="Theme" />
         </Field>
+        <Field label="Dashboard layout" hint="New: market-regime banner and research summary on top. Classic: the original dashboard. Nothing is removed in either.">
+          <Segmented value={settings.layout} options={[{ v: "new", l: "New" }, { v: "classic", l: "Classic" }]} onChange={(layout) => update({ layout })} label="Dashboard layout" />
+        </Field>
         <Field label="Time zone">
           <select className={inputCls} value={settings.timezone} onChange={(e) => update({ timezone: e.target.value })} aria-label="Time zone">
             {TIMEZONES.map((t) => <option key={t} value={t}>{t || "Browser local time"}</option>)}

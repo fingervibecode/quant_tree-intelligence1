@@ -37,6 +37,7 @@ from app.models import (
 )
 from app.reliability import as_utc, health, utcnow
 from app.services import broker, market, market_hours, signals, vix
+from app.services import decision_engine as de
 
 ACCOUNT = "agent"
 MAX_NEW_PER_CYCLE = 2
@@ -202,7 +203,14 @@ def limits() -> dict[str, Any]:
             "max_positions_per_sector": cfg.agent_max_sector_positions,
             "daily_loss_limit_pct": cfg.agent_daily_loss_limit_pct, "stop_atr_multiple": STOP_ATR,
             "target_r_multiple": TARGET_R, "trailing_atr_multiple": TRAIL_ATR,
-            "max_new_positions_per_cycle": MAX_NEW_PER_CYCLE}
+            "max_new_positions_per_cycle": MAX_NEW_PER_CYCLE, "engine_version": cfg.agent_engine_version,
+            "exit_rules": exit_rules().__dict__, "earnings_blackout_days": cfg.agent_earnings_blackout_days,
+            "quality_gates": [{"key": k, "label": v[0], "why": v[1]} for k, v in de.GATES.items()]
+            if cfg.agent_engine_version == "v2" else []}
+
+
+def exit_rules() -> de.ExitRules:
+    return de.EXITS_V2 if get_settings().agent_engine_version == "v2" else de.EXITS_V1
 
 
 def equity_history(limit: int = 2000) -> list[dict[str, Any]]:
@@ -441,27 +449,39 @@ async def _run_cycle(force: bool) -> dict[str, Any]:  # noqa: C901, PLR0912, PLR
             errors.append(f"{sym} history: {e}"[:200])
             pm = None
         exit_reason = None
+        rules = exit_rules()
         if px <= p["stop_loss"]:
             exit_reason = f"Stop-loss hit: price {px:.2f} <= stop {p['stop_loss']:.2f}."
         elif px >= p["take_profit"]:
             exit_reason = f"Take-profit reached: price {px:.2f} >= target {p['take_profit']:.2f}."
-        elif pm and pm.get("sma50") and pm["price"] < pm["sma50"] and (pm.get("macd_hist") or 0) < 0 and px < p["entry_price"]:
+        elif (rules.trend_exit and pm and pm.get("sma50") and pm["price"] < pm["sma50"] and (pm.get("macd_hist") or 0) < 0
+              and px < p["entry_price"]):
             exit_reason = (f"Trend deterioration: daily close {pm['price']:.2f} below 50-day average {pm['sma50']:.2f} "
                            "with negative MACD momentum while the trade is under water.")
-        # Trailing stop: once the trade is 1 ATR in profit, trail at highest - TRAIL_ATR*ATR (never lowered).
+        elif rules.time_stop and pm is not None:
+            with session_scope() as s:
+                ap0 = s.get(AgentPosition, p["id"])
+                opened = as_utc(ap0.opened_at) if ap0 else None
+                r0 = (ap0.entry_price - ap0.initial_stop) if ap0 else 0.0
+            if opened is not None and r0 > 0:
+                held_days = int(((df.index.normalize() > pd_ts(opened).normalize())).sum())
+                if held_days >= rules.time_stop and px < p["entry_price"] + 0.5 * r0:
+                    exit_reason = (f"Time stop (engine v2): {held_days} sessions held without reaching +0.5R "
+                                   f"(price {px:.2f}, entry {p['entry_price']:.2f}); capital is freed for better setups.")
+        # Trailing stop: once the trade is far enough in profit, trail at highest - TRAIL_ATR*ATR (never lowered).
         new_stop = None
         with session_scope() as s:
             ap = s.get(AgentPosition, p["id"])
             assert ap is not None
-            if ap.highest_price >= ap.entry_price + ap.atr_at_entry:
-                cand = max(ap.entry_price, ap.highest_price - TRAIL_ATR * ap.atr_at_entry)
+            if ap.highest_price >= ap.entry_price + rules.trail_trigger_atr * ap.atr_at_entry:
+                cand = max(ap.entry_price, ap.highest_price - rules.trail_atr * ap.atr_at_entry)
                 if cand > ap.stop_loss:
                     ap.stop_loss = new_stop = cand
         if exit_reason is None:
             msg = (f"HOLD {sym}: price {px:.2f}, stop {new_stop or p['stop_loss']:.2f}, target {p['take_profit']:.2f}, "
                    f"unrealized {p['unrealized_pnl'] or 0:+,.2f}.")
             if new_stop:
-                msg += f" Trailing stop raised to {new_stop:.2f} (highest {p['current_price']:.2f} - {TRAIL_ATR:g} ATR)."
+                msg += f" Trailing stop raised to {new_stop:.2f} (highest price - {rules.trail_atr:g} ATR)."
             _record(run_id, sym, "HOLD", msg, name=p["name"], price=px, stop=new_stop or p["stop_loss"],
                     target=p["take_profit"], qty=p["quantity"], confidence=p["confidence"],
                     blockers=["stop_raised"] if new_stop else [], force=bool(new_stop))
@@ -534,8 +554,13 @@ async def _run_cycle(force: bool) -> dict[str, Any]:  # noqa: C901, PLR0912, PLR
             continue
         tone, _ = news_tone(sym)
         sc = signals.score(m, tone)
-        scored.append({"symbol": sym, "metrics": m, "score": sc})
+        scored.append({"symbol": sym, "metrics": m, "score": sc, "df": df})
     scored.sort(key=lambda x: x["score"]["score"], reverse=True)
+    engine = cfg.agent_engine_version
+    spy_df = market.load_candles("SPY", "1d") if engine == "v2" else None
+    if spy_df is not None and len(spy_df) < 200:
+        spy_df = None
+        errors.append("engine v2: SPY history unavailable, new entries blocked")
 
     new_count = 0
     for c in scored:
@@ -553,6 +578,17 @@ async def _run_cycle(force: bool) -> dict[str, Any]:  # noqa: C901, PLR0912, PLR
             blockers.append("sector_limit")
         if new_count >= MAX_NEW_PER_CYCLE:
             blockers.append("max_new_per_cycle")
+        gates: dict[str, Any] | None = None
+        if engine == "v2" and sc["score"] >= min_score - 0.1:
+            if spy_df is None:
+                blockers.append("gate:market_data")
+            else:
+                gates = de.live_gates(c["df"], spy_df)
+                blockers.extend(f"gate:{k}" for k in gates["failed"])
+                ev = await _earnings_blackout(sym)
+                if ev:
+                    blockers.append("earnings_soon")
+                    gates["earnings"] = ev
         top = sorted([f for f in sc["factors"] if f.get("sub_score") is not None],
                      key=lambda f: f.get("contribution", 0), reverse=True)
         why = "; ".join(f["explanation"] for f in top[:3])
@@ -560,7 +596,7 @@ async def _run_cycle(force: bool) -> dict[str, Any]:  # noqa: C901, PLR0912, PLR
         target = m["price"] + TARGET_R * STOP_ATR * (m.get("atr14") or 0)
         factors = {"score": sc, "metrics": {k: m.get(k) for k in ("price", "trend", "rsi14", "atr_pct", "ret_20d",
                                                                     "ret_60d", "rvol", "sma50", "sma200", "as_of")},
-                   "context": ctx, "min_score": min_score}
+                   "context": ctx, "min_score": min_score, "engine_version": engine, "gates": gates}
         if blockers:
             if sc["score"] >= min_score - 0.1 or "score_below_threshold" not in blockers:
                 _record(run_id, sym, "SKIP", f"Score {sc['score']:.2f} (min {min_score:.2f}). Not bought: "
@@ -641,6 +677,27 @@ async def _run_cycle(force: bool) -> dict[str, Any]:  # noqa: C901, PLR0912, PLR
     else:
         health.success("agent", kind="agent", actions=actions)
     return {"run_id": run_id, "summary": summary, "actions": actions, "evaluated": evaluated, "errors": errors}
+
+
+def pd_ts(dt: Any) -> Any:
+    import pandas as pd
+
+    return pd.Timestamp(dt)
+
+
+async def _earnings_blackout(symbol: str) -> dict[str, Any] | None:
+    """Upcoming earnings within the blackout window (confirmed or estimated), else None."""
+    from app.services import events
+
+    try:
+        e = await events.next_earnings(symbol)
+    except Exception as ex:  # noqa: BLE001
+        health.failure("agent:earnings", ex, kind="agent", symbol=symbol)
+        return None
+    days = (e or {}).get("days_until")
+    if days is not None and 0 <= days <= get_settings().agent_earnings_blackout_days:
+        return e
+    return None
 
 
 def status() -> dict[str, Any]:

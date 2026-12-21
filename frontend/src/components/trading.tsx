@@ -42,7 +42,7 @@ export function OrderStatus({ status }: { status: string }) {
   );
 }
 
-interface Expl { title: string; simple: string; professional: string; how?: string | null; why?: string | null; limits?: string | null }
+interface Expl { title: string; simple: string; professional: string; how?: string | null; why?: string | null; limits?: string | null; example?: string | null; detailed?: string | null }
 
 /** "Explain this to me": what it means, how it was calculated, why it matters, how it affects this stock and its
  * limitations. Simple by default; the advanced view adds the professional definition and the calculation. */
@@ -81,7 +81,9 @@ export function ExplainButton({ topic, label = "?", context, title: heading }: {
             <>
               <span className="mb-1 block font-semibold">{heading ?? data.title}</span>
               <Sec h="What it means">{pro ? data.professional : data.simple}</Sec>
+              {pro && data.detailed && data.detailed !== data.professional && <Sec h="Detailed explanation">{data.detailed}</Sec>}
               {pro && data.how && <Sec h="How it was calculated">{data.how}</Sec>}
+              {data.example && <Sec h="Example">{data.example}</Sec>}
               {data.why && <Sec h="Why it matters">{data.why}</Sec>}
               {context && <Sec h="How it affects this stock">{context}</Sec>}
               {data.limits && <Sec h="Limitations">{data.limits}</Sec>}

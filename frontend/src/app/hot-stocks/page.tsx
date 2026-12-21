@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button, Empty, ErrorBox, LoadingBlock, Panel, Pill, SimTag } from "@/components/ui";
 import { fmtCompact, fmtFrac, fmtNum, fmtPrice } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
+import { HorizonBadge } from "@/components/researchUi";
 
 interface Comp { key: string; label: string; weight: number; score: number; explanation: string }
 interface Pick {
@@ -28,7 +29,8 @@ function PickCard({ p, rank }: { p: Pick; rank: number }) {
       <header className="flex items-start justify-between gap-2">
         <div>
           <div className="flex items-center gap-2"><span className="num text-xs text-muted">#{rank}</span>
-            <Link href={`/opportunities?symbol=${p.symbol}`} className="text-base font-semibold hover:underline">{p.symbol}</Link></div>
+            <Link href={`/opportunities?symbol=${p.symbol}`} className="text-base font-semibold hover:underline">{p.symbol}</Link>
+            <HorizonBadge h="swing" /></div>
           <div className="text-xs text-muted">{p.name} · {p.sector ?? "sector n/a"}</div>
         </div>
         <div className="text-right"><div className="num text-lg font-semibold">{p.score.toFixed(0)}<span className="text-xs text-muted">/100</span></div>

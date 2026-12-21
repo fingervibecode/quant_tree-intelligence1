@@ -19,7 +19,8 @@ from app.reliability import as_utc, health, utcnow
 
 router = APIRouter(tags=["system"])
 START = time.time()
-ALLOWED_SETTINGS = {"theme", "timezone", "panels", "default_asset", "refresh_seconds", "news_filters", "watch_crypto"}
+ALLOWED_SETTINGS = {"theme", "timezone", "panels", "default_asset", "refresh_seconds", "news_filters", "watch_crypto",
+                    "layout"}
 
 
 @router.get("/health")

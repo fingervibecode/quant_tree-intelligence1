@@ -43,6 +43,19 @@ The scheduler runs `agent.run_cycle` every `QTI_AGENT_INTERVAL_SECONDS` (default
 | `overbought` | RSI(14) > 78 |
 | `size_too_small` | Sizing gives less than 1 share |
 
+### Decision engine v2 (default)
+
+After the v1 score, every candidate must pass six quality gates: supportive market, liquidity, ADX ≥ 20, pullback then
+recovery, RVOL ≥ 1 and not extended. There must also be no earnings within 5 days. Failed gates are recorded as
+`gate:<key>` blockers, and the agent waits. v2 exits:
+
+- the trailing stop engages after +2 ATR;
+- there is no single-close trend exit;
+- a 30-session time stop applies.
+
+See [RESEARCH.md](RESEARCH.md) for the loss investigation and the hold-out test that justified the change. Set
+`QTI_AGENT_ENGINE_VERSION=v1` to restore the old rules.
+
 ### Score (`signals.score`)
 
 This is a weighted, transparent rules score from 0 to 1, built from trend (20/50/200-day averages), momentum

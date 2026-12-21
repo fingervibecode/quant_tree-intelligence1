@@ -10,6 +10,8 @@ export interface Settings {
   panels: Record<string, boolean>;
   default_asset: string;
   refresh_seconds: number;
+  /** "new" = research layout (regime banner, research hub); "classic" = the original dashboard. */
+  layout: "new" | "classic";
 }
 
 export const OVERVIEW_PANELS: { id: string; label: string }[] = [
@@ -29,6 +31,7 @@ const DEFAULTS: Settings = {
   panels: Object.fromEntries(OVERVIEW_PANELS.map((p) => [p.id, true])),
   default_asset: "BTC",
   refresh_seconds: 15,
+  layout: "new",
 };
 const KEY = "qti.settings.v1";
 

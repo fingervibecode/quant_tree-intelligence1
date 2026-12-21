@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     agent_slippage_bps: float = 5.0
     agent_max_sector_positions: int = 3
     agent_daily_loss_limit_pct: float = 0.03
+    # Decision engine: "v2" (quality gates + revised exits, validated on hold-out data) or "v1" (original rules).
+    agent_engine_version: str = "v2"
+    agent_earnings_blackout_days: int = 5
     scanner_batch_size: int = 40
     scanner_interval_seconds: int = 900
 

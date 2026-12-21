@@ -9,6 +9,9 @@ export interface Limits {
   risk_per_trade_pct: number; min_score: number; fee_bps: number; slippage_bps: number; max_positions_per_sector: number;
   daily_loss_limit_pct: number; stop_atr_multiple: number; target_r_multiple: number; trailing_atr_multiple: number;
   max_new_positions_per_cycle: number;
+  engine_version?: string; earnings_blackout_days?: number;
+  exit_rules?: { name: string; trail_trigger_atr: number; trail_atr: number; trend_exit: boolean; time_stop: number | null };
+  quality_gates?: { key: string; label: string; why: string }[];
 }
 
 export interface AgentRun {

@@ -12,8 +12,15 @@ const MORE = [
   ["/calendar", "Economic Calendar"], ["/paper", "Paper Trading"], ["/backtest", "Backtesting"], ["/analytics", "Analytics"],
   ["/system", "System"],
 ] as const;
-const ROUTES = [...PRIMARY, ...MORE];
+const RESEARCH = [
+  ["/conviction", "High-Conviction Opportunities"], ["/day-trading", "Day Trading"], ["/long-term", "Long-Term Investing"],
+  ["/research", "Company Research"], ["/reversals", "Historical Lows & Reversals"], ["/regime", "Market Regime"],
+  ["/events", "Earnings & Event Calendar"], ["/alerts", "Opportunity Alerts"], ["/performance", "Performance & Benchmarks"],
+  ["/accuracy", "Prediction Accuracy"],
+] as const;
+const ROUTES = [...PRIMARY, ...MORE, ...RESEARCH];
 const MORE_PATHS = new Set<string>(MORE.map(([p]) => p));
+const RESEARCH_PATHS = new Set<string>(RESEARCH.map(([p]) => p));
 
 function trackPageErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -53,6 +60,14 @@ test("navigation reaches every section", async ({ page, isMobile }) => {
         // closed the menu): open it idempotently and retry until it is really open.
         await expect(async () => {
           if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click({ timeout: 5_000 });
+          await expect(menu).toBeVisible({ timeout: 2_000 });
+        }).toPass({ timeout: 30_000 });
+        await menu.getByRole("link", { name: label, exact: true }).click({ timeout: 10_000 });
+      } else if (RESEARCH_PATHS.has(path)) {
+        const btn = page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /Research/ });
+        const menu = page.getByRole("navigation", { name: "Research sections" });
+        await expect(async () => {
+          if ((await btn.getAttribute("aria-expanded")) !== "true") await btn.click({ timeout: 5_000 });
           await expect(menu).toBeVisible({ timeout: 2_000 });
         }).toPass({ timeout: 30_000 });
         await menu.getByRole("link", { name: label, exact: true }).click({ timeout: 10_000 });

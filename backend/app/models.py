@@ -545,3 +545,80 @@ class HotPick(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+# ---------------------------------------------------------------- research, alerts and prediction tracking (new tables)
+class IntelSnapshot(Base):
+    """A stored result of a research computation (forensics, backtest, regime, research report, ranking...).
+    Rows are appended, never rewritten, so earlier analyses stay available."""
+
+    __tablename__ = "intel_snapshots"
+    __table_args__ = (Index("ix_intel_kind_key_time", "kind", "key", "created_at"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    key: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    engine_version: Mapped[str] = mapped_column(String(16), default="1.0")
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class Alert(Base):
+    """One developing opportunity (grouped by key). Level changes are appended to `history`; repeats only bump
+    `seen_count`, so the user is notified about meaningful changes only."""
+
+    __tablename__ = "alerts"
+    __table_args__ = (UniqueConstraint("key", name="uq_alert_key"), Index("ix_alert_updated", "updated_at"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(120))
+    symbol: Mapped[str] = mapped_column(String(24))
+    horizon: Mapped[str] = mapped_column(String(16))  # day_trading | swing | long_term
+    source: Mapped[str] = mapped_column(String(24))
+    level: Mapped[str] = mapped_column(String(24))  # watchlist | potential | confirmed | expired
+    title: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    seen_count: Mapped[int] = mapped_column(Integer, default=1)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    history: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+
+
+class AiPrediction(Base):
+    """A directional call the system made (opportunity, setup, alert), resolved later against real prices."""
+
+    __tablename__ = "ai_predictions"
+    __table_args__ = (UniqueConstraint("source", "symbol", "made_on", "horizon_days", name="uq_prediction"),
+                      Index("ix_pred_status", "status"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source: Mapped[str] = mapped_column(String(32))
+    symbol: Mapped[str] = mapped_column(String(24))
+    made_on: Mapped[str] = mapped_column(String(10))  # trading date (YYYY-MM-DD) of the reference close
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    direction: Mapped[str] = mapped_column(String(8))  # bullish | bearish | neutral (neutral = WAIT)
+    horizon_days: Mapped[int] = mapped_column(Integer)
+    timeframe: Mapped[str] = mapped_column(String(8), default="1d")
+    strategy: Mapped[str] = mapped_column(String(48), default="")
+    regime: Mapped[str] = mapped_column(String(24), default="")
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    probability: Mapped[float | None] = mapped_column(Float, nullable=True)
+    reference_price: Mapped[float] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(12), default="open")  # open | resolved
+    outcome: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TradeLesson(Base):
+    """Structured learning record for one closed simulated trade. The trade itself is never modified; a new engine
+    version adds a new row instead of rewriting an old one."""
+
+    __tablename__ = "trade_lessons"
+    __table_args__ = (UniqueConstraint("position_id", "engine_version", name="uq_lesson_pos_ver"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    position_id: Mapped[int] = mapped_column(Integer)
+    symbol: Mapped[str] = mapped_column(String(16))
+    engine_version: Mapped[str] = mapped_column(String(16))
+    strategy_version: Mapped[str] = mapped_column(String(32))
+    category: Mapped[str] = mapped_column(String(32))
+    result_r: Mapped[float | None] = mapped_column(Float, nullable=True)
+    record: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

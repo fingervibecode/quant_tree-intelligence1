@@ -21,7 +21,7 @@ from app.ml import crypto_engine, registry
 from app.models import JobLease, Watchlist
 from app.news.service import refresh_news
 from app.reliability import health, utcnow
-from app.services import agent, calendar, learning, market, paper, scanner, tactics, valuation
+from app.services import agent, calendar, learning, market, paper, research_jobs, scanner, tactics, valuation
 
 log = logging.getLogger("qti.scheduler")
 OWNER = f"{socket.gethostname()}:{os.getpid()}"
@@ -214,6 +214,11 @@ def start() -> list[asyncio.Task[None]]:
         ("tactics_research", job_tactics_research, 3600, 1800, 400),
         ("tactics_live", tactics.scan_live, 900, 600, 600),
         ("learning", job_learning, 3600, 900, 700),
+        ("regime", research_jobs.job_regime, 1800, 300, 150),
+        ("daytrading", research_jobs.job_daytrading, 300, 280, 200),
+        ("reversal", research_jobs.job_reversal, 6 * 3600, 1800, 900),
+        ("conviction", research_jobs.job_conviction, 6 * 3600, 1800, 1000),
+        ("research_daily", research_jobs.job_research_daily, 24 * 3600, 1800, 1200),
     ]
     tasks = []
     for name, fn, every, timeout, delay in specs:
