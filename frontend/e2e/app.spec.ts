@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const PRIMARY = [
-  ["/", "Dashboard"], ["/agent", "AI Trading Agent"], ["/vix", "VIX Intelligence"], ["/opportunities", "AI Buy Opportunities"],
+  ["/", "Dashboard"], ["/11skill", "11SKILL Intelligence Center"], ["/agent", "AI Trading Agent"], ["/vix", "VIX Intelligence"], ["/opportunities", "AI Buy Opportunities"],
   ["/tactics", "Tactics"], ["/hot-stocks", "Top 3 Hot Stocks"], ["/solana", "Solana Intelligence"], ["/gold", "Gold Intelligence"],
   ["/scanner", "Market Scanner"], ["/chart", "Advanced Chart Analysis"], ["/portfolio", "Portfolio"], ["/trades", "Trade History"],
   ["/learned", "What the AI Has Learned"],
@@ -131,5 +131,33 @@ test("simulated balances are labeled on the paper-trading page", async ({ page }
   await page.goto("/paper");
   await expect(page.getByText("Simulated paper trading")).toBeVisible();
   await expect(page.getByText("Virtual equity")).toBeVisible();
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+const SKILL = { key: "scanner", name: "Chart Scanner", origin: "trader-scanner", file: "trader-scanner/scan.py", analyzes: "Chart setups.",
+  beginner: "A filter.", data: "Daily closes.", method: "Fixed rules.", strengths: "Transparent.", limitations: "Not a prediction.",
+  qti_adaptation: "Daily bars.", family: "price_action", weight: { day: 0.7, long: 0.4 }, gate: false };
+const EMPTY_RANK = { title: "Best day-trading research candidates", items: [], message: "NO SUFFICIENTLY STRONG OPPORTUNITIES IDENTIFIED." };
+const OVERVIEW_FIXTURE = {
+  skills: [SKILL], status: [], generated_at: "2026-12-23T15:00:00+00:00", counts: { day: 0, stocks: 0, etfs: 0, funds: 0 },
+  regime: null, top: { day: [], long: [] }, top_message: "NO SUFFICIENTLY STRONG OPPORTUNITIES IDENTIFIED.",
+  rankings: Object.fromEntries(["day_trading", "long_term_stocks", "etfs", "funds", "undervalued", "reversal", "emerging_catalysts"].map((k) => [k, EMPTY_RANK])),
+  data_labels: { simulated: "SIMULATED" }, disclaimer: "Research only.", refreshing: false, excluded: [],
+  source: { repo: "https://github.com/Jakeschincariol/day-trader-skill", commit: "3d0f4ef6986f", licence: "MIT" }, pdf_parsing: true,
+};
+
+test("11SKILL shows skills, explanations and an honest empty ranking", async ({ page }) => {
+  const errors = trackPageErrors(page);
+  await page.route(/\/api\/skills11\/overview/, (route) => route.fulfill({ json: OVERVIEW_FIXTURE }));
+  await page.route(/\/api\/skills11\/assets/, (route) => route.fulfill({ json: { assets: [], categories: [], note: "" } }));
+  await page.route(/\/api\/(?!skills11\/(overview|assets))/, (route) => route.abort("connectionrefused"));
+  await page.goto("/11skill");
+  const card = page.getByTestId("skill-scanner");
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: /How does it work/ }).click();
+  await expect(card.getByText("Not a prediction.")).toBeVisible();
+  await page.getByRole("radio", { name: "Day trading" }).first().click();
+  await expect(page.getByTestId("no-opportunities").first()).toHaveText("NO SUFFICIENTLY STRONG OPPORTUNITIES IDENTIFIED.");
+  await expect(page.getByText("PAPER TRADING ONLY", { exact: true }).first()).toBeVisible();
   expect(errors, errors.join("\n")).toEqual([]);
 });

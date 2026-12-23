@@ -40,3 +40,18 @@ def history(kind: str, key: str = "", limit: int = 30) -> list[dict[str, Any]]:
                          .order_by(IntelSnapshot.created_at.desc()).limit(limit)).all()
         return [{"id": r.id, "created_at": (as_utc(r.created_at) or r.created_at).isoformat(),
                  "engine_version": r.engine_version, "payload": r.payload} for r in rows]
+
+
+def latest_per_key(kind: str, limit: int = 2000) -> list[dict[str, Any]]:
+    """Newest payload for every key of a kind (newest first). Older rows stay stored."""
+    with session_scope() as s:
+        rows = s.scalars(select(IntelSnapshot).where(IntelSnapshot.kind == kind)
+                         .order_by(IntelSnapshot.created_at.desc()).limit(limit)).all()
+        seen: set[str] = set()
+        out = []
+        for r in rows:
+            if r.key in seen:
+                continue
+            seen.add(r.key)
+            out.append(dict(r.payload))
+        return out

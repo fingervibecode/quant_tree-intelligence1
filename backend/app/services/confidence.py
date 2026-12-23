@@ -137,7 +137,8 @@ def resolve_due() -> dict[str, Any]:
 
 def accuracy() -> dict[str, Any]:
     with session_scope() as s:
-        rows = s.scalars(select(AiPrediction)).all()
+        rows = [r for r in s.scalars(select(AiPrediction)).all()
+                if not (r.source.startswith("11s:") and r.source != "11s:consensus")]
         data: list[dict[str, Any]] = [{"source": r.source, "direction": r.direction, "status": r.status, "regime": r.regime or "unknown",
                  "timeframe": r.timeframe, "strategy": r.strategy or r.source, "probability": r.probability,
                  "outcome": r.outcome or {}, "symbol": r.symbol, "made_on": r.made_on, "horizon": r.horizon_days}

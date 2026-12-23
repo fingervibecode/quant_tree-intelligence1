@@ -219,6 +219,8 @@ def start() -> list[asyncio.Task[None]]:
         ("reversal", research_jobs.job_reversal, 6 * 3600, 1800, 900),
         ("conviction", research_jobs.job_conviction, 6 * 3600, 1800, 1000),
         ("research_daily", research_jobs.job_research_daily, 24 * 3600, 1800, 1200),
+        ("skills11", research_jobs.job_skills11, 2 * 3600, 2400, 1500),
+        ("skills11_daily", research_jobs.job_skills11_daily, 24 * 3600, 3000, 2400),
     ]
     tasks = []
     for name, fn, every, timeout, delay in specs:

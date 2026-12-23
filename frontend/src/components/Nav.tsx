@@ -12,7 +12,7 @@ export const NAV = [
   { href: "/", label: "Dashboard", short: "Dashboard" },
   { href: "/agent", label: "AI Trading Agent", short: "AI Agent" },
   { href: "/vix", label: "VIX Intelligence", short: "VIX" },
-  { href: "/opportunities", label: "AI Buy Opportunities", short: "Buy Opportunities" },
+  { href: "/opportunities", label: "AI Buy Opportunities", short: "Buy Opps" },
   { href: "/tactics", label: "Tactics", short: "Tactics" },
   { href: "/hot-stocks", label: "Top 3 Hot Stocks", short: "Top 3" },
   { href: "/solana", label: "Solana Intelligence", short: "Solana" },
@@ -21,7 +21,7 @@ export const NAV = [
   { href: "/chart", label: "Advanced Chart Analysis", short: "Charts" },
   { href: "/portfolio", label: "Portfolio", short: "Portfolio" },
   { href: "/trades", label: "Trade History", short: "Trades" },
-  { href: "/learned", label: "What the AI Has Learned", short: "AI Learned" },
+  { href: "/learned", label: "What the AI Has Learned", short: "Learned" },
   { href: "/news", label: "Global News", short: "News" },
   { href: "/watchlist", label: "Watchlist", short: "Watchlist" },
   { href: "/assistant", label: "AI Assistant", short: "Assistant" },
@@ -147,6 +147,11 @@ export function Nav() {
               </nav>
             )}
           </div>
+          <Link href="/11skill" aria-label="11SKILL Intelligence Center" title="11SKILL Intelligence Center – eleven trading skills and a consensus engine"
+            aria-current={active("/11skill") ? "page" : undefined}
+            className={clsx("mr-0.5 whitespace-nowrap rounded border px-1.5 py-1 text-[12px] font-bold", active("/11skill") ? "border-sim/70 bg-sim/15 text-sim" : "border-sim/40 text-sim hover:bg-sim/10")}>
+            11SKILL
+          </Link>
           {NAV.map((n) => (
             <Link
               key={n.href}
@@ -204,6 +209,10 @@ export function Nav() {
       </div>
       {open && (
         <nav aria-label="Mobile" className="grid grid-cols-2 gap-1 border-t border-line bg-panel p-2 sm:grid-cols-3 xl:hidden">
+          <Link href="/11skill" aria-current={active("/11skill") ? "page" : undefined} onClick={() => setOpen(false)}
+            className={clsx("col-span-full rounded border border-sim/40 px-3 py-2.5 text-sm font-bold text-sim", active("/11skill") && "bg-sim/15")}>
+            11SKILL Intelligence Center
+          </Link>
           {NAV.map((n) => (
             <Link
               key={n.href}

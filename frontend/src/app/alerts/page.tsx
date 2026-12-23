@@ -16,7 +16,7 @@ function AlertCard({ a }: { a: AlertItem }) {
     <article className="rounded border border-line bg-panel p-2 text-[12px]" data-testid="alert">
       <div className="flex flex-wrap items-center gap-2">
         <StatusPill status={a.level} label={a.level_label} />
-        <Link href={a.source === "daytrading" ? "/day-trading" : `/research?s=${a.symbol}`} className="font-semibold hover:underline">{a.symbol}</Link>
+        <Link href={a.source === "daytrading" ? "/day-trading" : a.source === "11skill" ? `/11skill?asset=${a.symbol}` : `/research?s=${a.symbol}`} className="font-semibold hover:underline">{a.symbol}</Link>
         <HorizonBadge h={a.horizon} />
         <span className="text-muted">{a.title}</span>
         <span className="ml-auto text-[10px] text-muted">seen {a.seen_count}× · updated {new Date(a.updated_at).toLocaleString()}</span>

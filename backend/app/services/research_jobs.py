@@ -76,3 +76,33 @@ async def job_research_daily() -> dict[str, Any]:
             out[name] = f"error: {e}"[:120]
     out["predictions"] = confidence.resolve_due()
     return out
+
+
+async def job_skills11() -> dict[str, Any]:
+    """11SKILL discovery: all skills over day-trading instruments, stocks, ETFs and funds (research only)."""
+    from app.services.skills11 import discovery
+
+    d = await discovery.run(force=True)
+    return {"assets": len(d.get("assets", [])), "duration_s": d.get("duration_s")}
+
+
+async def job_skills11_daily() -> dict[str, Any]:
+    """House disclosures, Time Machine calibration and the rule validation (design vs hold-out)."""
+    import asyncio
+
+    from app.services.skills11 import pelosi, performance
+
+    out: dict[str, Any] = {}
+    for name, fn in (("pelosi", lambda: pelosi.refresh()), ("tm_calibration", lambda: performance.resolve_tm())):
+        try:
+            r = await fn()
+            out[name] = {k: v for k, v in r.items() if k in ("parsed_new", "resolved", "errors")}
+        except Exception as e:  # noqa: BLE001
+            health.failure(f"skills11:{name}", e, kind="job")
+            out[name] = f"error: {e}"[:120]
+    try:
+        await asyncio.to_thread(performance.rule_validation, True)
+        out["rule_validation"] = "ok"
+    except Exception as e:  # noqa: BLE001
+        health.failure("skills11:rules", e, kind="job")
+    return out

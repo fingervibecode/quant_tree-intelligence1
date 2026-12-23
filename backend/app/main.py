@@ -27,6 +27,7 @@ from app.api import (
     paper_api,
     quant_api,
     research_api,
+    skills11_api,
     stocks_api,
     system,
 )
@@ -114,7 +115,8 @@ def create_app() -> FastAPI:
         return JSONResponse({"detail": "internal error", "error_id": err_id}, status_code=500)
 
     for r in (system.router, crypto.router, models_api.router, quant_api.router, news_api.router, paper_api.router,
-              stocks_api.router, agent_api.router, intel_api.router, research_api.router):
+              stocks_api.router, agent_api.router, intel_api.router, research_api.router,
+              skills11_api.router):
         app.include_router(r, prefix="/api")
     return app
 
